@@ -1,0 +1,9 @@
+image,distortion,clahe,threshold,clahe_time_ms_median,threshold_time_ms_median,white_pixel_ratio,black_pixel_ratio
+example_1.png,uneven_light_gradient,False,otsu,0.0,1.562,0.9136,0.0864
+example_1.png,uneven_light_gradient,False,adaptive,0.0,8.112,0.9147,0.0853
+example_1.png,uneven_light_gradient,True,otsu,1.465,1.966,0.9121,0.0879
+example_1.png,uneven_light_gradient,True,adaptive,1.465,6.929,0.9132,0.0868
+example_2.jpg,uneven_light_gradient,False,otsu,0.0,0.534,0.3309,0.6691
+example_2.jpg,uneven_light_gradient,False,adaptive,0.0,3.472,0.943,0.057
+example_2.jpg,uneven_light_gradient,True,otsu,0.896,0.5,0.3285,0.6715
+example_2.jpg,uneven_light_gradient,True,adaptive,0.896,3.559,0.8834,0.1166

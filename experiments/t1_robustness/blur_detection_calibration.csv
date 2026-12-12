@@ -1,0 +1,15 @@
+image,motion_kernel_size,laplacian_variance,warning_threshold,detected_blurry,psnr_vs_original_db
+example_1.png,1,1108.08,100.0,False,inf
+example_1.png,3,593.64,100.0,False,31.046
+example_1.png,5,471.47,100.0,False,26.043
+example_1.png,7,418.49,100.0,False,23.412
+example_1.png,9,383.11,100.0,False,21.666
+example_1.png,11,356.78,100.0,False,20.34
+example_1.png,15,320.22,100.0,False,18.353
+example_2.jpg,1,384.58,100.0,False,inf
+example_2.jpg,3,218.35,100.0,False,35.696
+example_2.jpg,5,146.98,100.0,False,29.202
+example_2.jpg,7,115.08,100.0,False,25.907
+example_2.jpg,9,97.46,100.0,True,24.091
+example_2.jpg,11,84.61,100.0,True,23.064
+example_2.jpg,15,66.55,100.0,True,22.004

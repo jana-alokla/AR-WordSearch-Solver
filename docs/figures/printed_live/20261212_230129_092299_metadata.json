@@ -1,0 +1,18 @@
+{
+  "frame": 1836,
+  "filter": "gaussian",
+  "threshold": "adaptive",
+  "clahe_enabled": false,
+  "gray_ms": 0.41470001451671124,
+  "blur_ms": 16.385899973101914,
+  "clahe_ms": 0.16870000399649143,
+  "filter_ms": 0.3992000129073858,
+  "threshold_ms": 6.972900009714067,
+  "downscale_ms": 0.09469996439293027,
+  "preprocess_ms": 24.4360999786295,
+  "read_ms": 4.679500008933246,
+  "blur_score": 27.988184662146633,
+  "blur_threshold": 100.0,
+  "blur_detected": true,
+  "estimated_median_fps": 27.671804713166733
+}

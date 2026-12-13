@@ -1,0 +1,179 @@
+ ar_wordsearch/cell_map.py                          |   59 [32m+[m
+ ar_wordsearch/cell_map_debug.py                    |  125 [32m+[m
+ ar_wordsearch/grid_debug.py                        |   95 [32m+[m
+ ar_wordsearch/grid_detection.py                    |  130 [32m+[m
+ ar_wordsearch/grid_size.py                         |  125 [32m+[m
+ ar_wordsearch/grid_size_debug.py                   |  120 [32m+[m
+ ar_wordsearch/perspective.py                       |   97 [32m+[m
+ ar_wordsearch/perspective_debug.py                 |  120 [32m+[m
+ .../cell_map_1797152338932906000_corners.png       |  Bin [31m0[m -> [32m2031025[m bytes
+ .../cell_map_1797152338932906000_metadata.json     | 7104 [32m++++++++++++++++++++[m
+ ...ell_map_1797152338932906000_neighbors_frame.png |  Bin [31m0[m -> [32m2030772[m bytes
+ ...cell_map_1797152338932906000_neighbors_grid.png |  Bin [31m0[m -> [32m400591[m bytes
+ .../cell_map_1797152338932906000_original.png      |  Bin [31m0[m -> [32m2035444[m bytes
+ .../cell_map_1797152338932906000_selected_crop.png |  Bin [31m0[m -> [32m3235[m bytes
+ .../corner/cell_map_1797152338932906000_warped.png |  Bin [31m0[m -> [32m381700[m bytes
+ .../cell_map_1797152258770036700_corners.png       |  Bin [31m0[m -> [32m244924[m bytes
+ .../cell_map_1797152258770036700_metadata.json     | 4912 [32m++++++++++++++[m
+ ...ell_map_1797152258770036700_neighbors_frame.png |  Bin [31m0[m -> [32m254176[m bytes
+ ...cell_map_1797152258770036700_neighbors_grid.png |  Bin [31m0[m -> [32m253989[m bytes
+ .../cell_map_1797152258770036700_original.png      |  Bin [31m0[m -> [32m235631[m bytes
+ .../cell_map_1797152258770036700_selected_crop.png |  Bin [31m0[m -> [32m1251[m bytes
+ .../cell_map_1797152258770036700_warped.png        |  Bin [31m0[m -> [32m196539[m bytes
+ .../cell_map_1797152267752016000_corners.png       |  Bin [31m0[m -> [32m2031025[m bytes
+ .../cell_map_1797152267752016000_metadata.json     | 7104 [32m++++++++++++++++++++[m
+ ...ell_map_1797152267752016000_neighbors_frame.png |  Bin [31m0[m -> [32m2031076[m bytes
+ ...cell_map_1797152267752016000_neighbors_grid.png |  Bin [31m0[m -> [32m398940[m bytes
+ .../cell_map_1797152267752016000_original.png      |  Bin [31m0[m -> [32m2035444[m bytes
+ .../cell_map_1797152267752016000_selected_crop.png |  Bin [31m0[m -> [32m2929[m bytes
+ .../cell_map_1797152267752016000_warped.png        |  Bin [31m0[m -> [32m381700[m bytes
+ experiments/t2_debug/grid_1797149874682453700.png  |  Bin [31m0[m -> [32m271288[m bytes
+ experiments/t2_debug/grid_1797149886850031000.png  |  Bin [31m0[m -> [32m1999730[m bytes
+ .../grid_size_1797151779821894700_cells.png        |  Bin [31m0[m -> [32m249023[m bytes
+ .../grid_size_1797151779821894700_corners.png      |  Bin [31m0[m -> [32m244924[m bytes
+ .../grid_size_1797151779821894700_ink.png          |  Bin [31m0[m -> [32m10119[m bytes
+ .../grid_size_1797151779821894700_metadata.json    |  164 [32m+[m
+ .../grid_size_1797151779821894700_original.png     |  Bin [31m0[m -> [32m235631[m bytes
+ .../grid_size_1797151779821894700_profiles.png     |  Bin [31m0[m -> [32m145433[m bytes
+ .../grid_size_1797151779821894700_warped.png       |  Bin [31m0[m -> [32m196539[m bytes
+ .../grid_size_1797151794531781000_cells.png        |  Bin [31m0[m -> [32m401922[m bytes
+ .../grid_size_1797151794531781000_corners.png      |  Bin [31m0[m -> [32m2031025[m bytes
+ .../grid_size_1797151794531781000_ink.png          |  Bin [31m0[m -> [32m11658[m bytes
+ .../grid_size_1797151794531781000_metadata.json    |  164 [32m+[m
+ .../grid_size_1797151794531781000_original.png     |  Bin [31m0[m -> [32m2035444[m bytes
+ .../grid_size_1797151794531781000_profiles.png     |  Bin [31m0[m -> [32m159773[m bytes
+ .../grid_size_1797151794531781000_warped.png       |  Bin [31m0[m -> [32m381700[m bytes
+ .../cell_map_1797175214829525100_corners.png       |  Bin [31m0[m -> [32m1252319[m bytes
+ .../cell_map_1797175214829525100_metadata.json     | 4912 [32m++++++++++++++[m
+ ...ell_map_1797175214829525100_neighbors_frame.png |  Bin [31m0[m -> [32m1253278[m bytes
+ ...cell_map_1797175214829525100_neighbors_grid.png |  Bin [31m0[m -> [32m210951[m bytes
+ .../cell_map_1797175214829525100_original.png      |  Bin [31m0[m -> [32m1252350[m bytes
+ .../cell_map_1797175214829525100_selected_crop.png |  Bin [31m0[m -> [32m2053[m bytes
+ .../cell_map_1797175214829525100_warped.png        |  Bin [31m0[m -> [32m191626[m bytes
+ .../cell_map_1797175541193198000_corners.png       |  Bin [31m0[m -> [32m1168234[m bytes
+ .../cell_map_1797175541193198000_metadata.json     | 4912 [32m++++++++++++++[m
+ ...ell_map_1797175541193198000_neighbors_frame.png |  Bin [31m0[m -> [32m1169646[m bytes
+ ...cell_map_1797175541193198000_neighbors_grid.png |  Bin [31m0[m -> [32m313933[m bytes
+ .../cell_map_1797175541193198000_original.png      |  Bin [31m0[m -> [32m1167343[m bytes
+ .../cell_map_1797175541193198000_selected_crop.png |  Bin [31m0[m -> [32m3126[m bytes
+ .../cell_map_1797175541193198000_warped.png        |  Bin [31m0[m -> [32m289328[m bytes
+ .../cell_map_1797175612846071600_corners.png       |  Bin [31m0[m -> [32m1184422[m bytes
+ .../cell_map_1797175612846071600_metadata.json     | 4912 [32m++++++++++++++[m
+ ...ell_map_1797175612846071600_neighbors_frame.png |  Bin [31m0[m -> [32m1185956[m bytes
+ ...cell_map_1797175612846071600_neighbors_grid.png |  Bin [31m0[m -> [32m334278[m bytes
+ .../cell_map_1797175612846071600_original.png      |  Bin [31m0[m -> [32m1185431[m bytes
+ .../cell_map_1797175612846071600_selected_crop.png |  Bin [31m0[m -> [32m3301[m bytes
+ .../cell_map_1797175612846071600_warped.png        |  Bin [31m0[m -> [32m306681[m bytes
+ .../cell_map_1797175699670910200_corners.png       |  Bin [31m0[m -> [32m1138970[m bytes
+ .../cell_map_1797175699670910200_metadata.json     | 4912 [32m++++++++++++++[m
+ ...ell_map_1797175699670910200_neighbors_frame.png |  Bin [31m0[m -> [32m1140385[m bytes
+ ...cell_map_1797175699670910200_neighbors_grid.png |  Bin [31m0[m -> [32m307063[m bytes
+ .../cell_map_1797175699670910200_original.png      |  Bin [31m0[m -> [32m1138543[m bytes
+ .../cell_map_1797175699670910200_selected_crop.png |  Bin [31m0[m -> [32m3148[m bytes
+ .../cell_map_1797175699670910200_warped.png        |  Bin [31m0[m -> [32m282402[m bytes
+ .../cell_map_1797175910311306900_corners.png       |  Bin [31m0[m -> [32m1251841[m bytes
+ .../cell_map_1797175910311306900_metadata.json     | 4912 [32m++++++++++++++[m
+ ...ell_map_1797175910311306900_neighbors_frame.png |  Bin [31m0[m -> [32m1253396[m bytes
+ ...cell_map_1797175910311306900_neighbors_grid.png |  Bin [31m0[m -> [32m318697[m bytes
+ .../cell_map_1797175910311306900_original.png      |  Bin [31m0[m -> [32m1252233[m bytes
+ .../cell_map_1797175910311306900_selected_crop.png |  Bin [31m0[m -> [32m2728[m bytes
+ .../cell_map_1797175910311306900_warped.png        |  Bin [31m0[m -> [32m293643[m bytes
+ .../cell_map_1797176261686884600_corners.png       |  Bin [31m0[m -> [32m1262446[m bytes
+ .../cell_map_1797176261686884600_metadata.json     | 4912 [32m++++++++++++++[m
+ ...ell_map_1797176261686884600_neighbors_frame.png |  Bin [31m0[m -> [32m1263802[m bytes
+ ...cell_map_1797176261686884600_neighbors_grid.png |  Bin [31m0[m -> [32m267294[m bytes
+ .../cell_map_1797176261686884600_original.png      |  Bin [31m0[m -> [32m1259815[m bytes
+ .../cell_map_1797176261686884600_selected_crop.png |  Bin [31m0[m -> [32m2741[m bytes
+ .../cell_map_1797176261686884600_warped.png        |  Bin [31m0[m -> [32m246200[m bytes
+ .../cell_map_1797177767511002100_corners.png       |  Bin [31m0[m -> [32m1170317[m bytes
+ .../cell_map_1797177767511002100_metadata.json     | 4912 [32m++++++++++++++[m
+ ...ell_map_1797177767511002100_neighbors_frame.png |  Bin [31m0[m -> [32m1172540[m bytes
+ ...cell_map_1797177767511002100_neighbors_grid.png |  Bin [31m0[m -> [32m435763[m bytes
+ .../cell_map_1797177767511002100_original.png      |  Bin [31m0[m -> [32m1169797[m bytes
+ .../cell_map_1797177767511002100_selected_crop.png |  Bin [31m0[m -> [32m4201[m bytes
+ .../cell_map_1797177767511002100_warped.png        |  Bin [31m0[m -> [32m403709[m bytes
+ .../cell_map_1797178123921513600_corners.png       |  Bin [31m0[m -> [32m1366674[m bytes
+ .../cell_map_1797178123921513600_metadata.json     | 4912 [32m++++++++++++++[m
+ ...ell_map_1797178123921513600_neighbors_frame.png |  Bin [31m0[m -> [32m1367795[m bytes
+ ...cell_map_1797178123921513600_neighbors_grid.png |  Bin [31m0[m -> [32m240403[m bytes
+ .../cell_map_1797178123921513600_original.png      |  Bin [31m0[m -> [32m1366510[m bytes
+ .../cell_map_1797178123921513600_selected_crop.png |  Bin [31m0[m -> [32m2222[m bytes
+ .../cell_map_1797178123921513600_warped.png        |  Bin [31m0[m -> [32m219961[m bytes
+ .../cell_map_1797176358908783500_corners.png       |  Bin [31m0[m -> [32m1382043[m bytes
+ .../cell_map_1797176358908783500_metadata.json     | 7104 [32m++++++++++++++++++++[m
+ ...ell_map_1797176358908783500_neighbors_frame.png |  Bin [31m0[m -> [32m1382460[m bytes
+ ...cell_map_1797176358908783500_neighbors_grid.png |  Bin [31m0[m -> [32m216486[m bytes
+ .../cell_map_1797176358908783500_original.png      |  Bin [31m0[m -> [32m1383110[m bytes
+ .../cell_map_1797176358908783500_selected_crop.png |  Bin [31m0[m -> [32m1563[m bytes
+ .../cell_map_1797176358908783500_warped.png        |  Bin [31m0[m -> [32m198506[m bytes
+ .../cell_map_1797176421552540400_corners.png       |  Bin [31m0[m -> [32m1198750[m bytes
+ .../cell_map_1797176421552540400_metadata.json     | 7104 [32m++++++++++++++++++++[m
+ ...ell_map_1797176421552540400_neighbors_frame.png |  Bin [31m0[m -> [32m1199820[m bytes
+ ...cell_map_1797176421552540400_neighbors_grid.png |  Bin [31m0[m -> [32m315916[m bytes
+ .../cell_map_1797176421552540400_original.png      |  Bin [31m0[m -> [32m1198707[m bytes
+ .../cell_map_1797176421552540400_selected_crop.png |  Bin [31m0[m -> [32m2169[m bytes
+ .../cell_map_1797176421552540400_warped.png        |  Bin [31m0[m -> [32m290066[m bytes
+ .../cell_map_1797176449955743600_corners.png       |  Bin [31m0[m -> [32m1251722[m bytes
+ .../cell_map_1797176449955743600_metadata.json     | 7104 [32m++++++++++++++++++++[m
+ ...ell_map_1797176449955743600_neighbors_frame.png |  Bin [31m0[m -> [32m1252790[m bytes
+ ...cell_map_1797176449955743600_neighbors_grid.png |  Bin [31m0[m -> [32m284152[m bytes
+ .../cell_map_1797176449955743600_original.png      |  Bin [31m0[m -> [32m1252862[m bytes
+ .../cell_map_1797176449955743600_selected_crop.png |  Bin [31m0[m -> [32m1984[m bytes
+ .../cell_map_1797176449955743600_warped.png        |  Bin [31m0[m -> [32m260024[m bytes
+ .../cell_map_1797176467448371400_corners.png       |  Bin [31m0[m -> [32m1245448[m bytes
+ .../cell_map_1797176467448371400_metadata.json     | 7104 [32m++++++++++++++++++++[m
+ ...ell_map_1797176467448371400_neighbors_frame.png |  Bin [31m0[m -> [32m1245916[m bytes
+ ...cell_map_1797176467448371400_neighbors_grid.png |  Bin [31m0[m -> [32m217054[m bytes
+ .../cell_map_1797176467448371400_original.png      |  Bin [31m0[m -> [32m1246693[m bytes
+ .../cell_map_1797176467448371400_selected_crop.png |  Bin [31m0[m -> [32m1483[m bytes
+ .../cell_map_1797176467448371400_warped.png        |  Bin [31m0[m -> [32m197855[m bytes
+ .../cell_map_1797176534520263800_corners.png       |  Bin [31m0[m -> [32m1359762[m bytes
+ .../cell_map_1797176534520263800_metadata.json     | 7104 [32m++++++++++++++++++++[m
+ ...ell_map_1797176534520263800_neighbors_frame.png |  Bin [31m0[m -> [32m1360350[m bytes
+ ...cell_map_1797176534520263800_neighbors_grid.png |  Bin [31m0[m -> [32m211891[m bytes
+ .../cell_map_1797176534520263800_original.png      |  Bin [31m0[m -> [32m1360522[m bytes
+ .../cell_map_1797176534520263800_selected_crop.png |  Bin [31m0[m -> [32m1481[m bytes
+ .../cell_map_1797176534520263800_warped.png        |  Bin [31m0[m -> [32m194237[m bytes
+ .../cell_map_1797176745585183500_corners.png       |  Bin [31m0[m -> [32m1329765[m bytes
+ .../cell_map_1797176745585183500_metadata.json     | 7104 [32m++++++++++++++++++++[m
+ ...ell_map_1797176745585183500_neighbors_frame.png |  Bin [31m0[m -> [32m1330925[m bytes
+ ...cell_map_1797176745585183500_neighbors_grid.png |  Bin [31m0[m -> [32m277635[m bytes
+ .../cell_map_1797176745585183500_original.png      |  Bin [31m0[m -> [32m1328791[m bytes
+ .../cell_map_1797176745585183500_selected_crop.png |  Bin [31m0[m -> [32m2004[m bytes
+ .../cell_map_1797176745585183500_warped.png        |  Bin [31m0[m -> [32m255259[m bytes
+ .../cell_map_1797178469914261100_corners.png       |  Bin [31m0[m -> [32m1235289[m bytes
+ .../cell_map_1797178469914261100_metadata.json     | 7104 [32m++++++++++++++++++++[m
+ ...ell_map_1797178469914261100_neighbors_frame.png |  Bin [31m0[m -> [32m1237107[m bytes
+ ...cell_map_1797178469914261100_neighbors_grid.png |  Bin [31m0[m -> [32m469256[m bytes
+ .../cell_map_1797178469914261100_original.png      |  Bin [31m0[m -> [32m1234467[m bytes
+ .../cell_map_1797178469914261100_selected_crop.png |  Bin [31m0[m -> [32m3301[m bytes
+ .../cell_map_1797178469914261100_warped.png        |  Bin [31m0[m -> [32m433494[m bytes
+ .../cell_map_1797178504071712800_corners.png       |  Bin [31m0[m -> [32m1250575[m bytes
+ .../cell_map_1797178504071712800_metadata.json     | 7104 [32m++++++++++++++++++++[m
+ ...ell_map_1797178504071712800_neighbors_frame.png |  Bin [31m0[m -> [32m1251838[m bytes
+ ...cell_map_1797178504071712800_neighbors_grid.png |  Bin [31m0[m -> [32m242597[m bytes
+ .../cell_map_1797178504071712800_original.png      |  Bin [31m0[m -> [32m1250146[m bytes
+ .../cell_map_1797178504071712800_selected_crop.png |  Bin [31m0[m -> [32m1636[m bytes
+ .../cell_map_1797178504071712800_warped.png        |  Bin [31m0[m -> [32m219438[m bytes
+ .../cell_map_1797177113824102700_corners.png       |  Bin [31m0[m -> [32m1116022[m bytes
+ .../cell_map_1797177113824102700_metadata.json     |   16 [32m+[m
+ .../cell_map_1797177113824102700_original.png      |  Bin [31m0[m -> [32m1116022[m bytes
+ .../cell_map_1797177200774204200_corners.png       |  Bin [31m0[m -> [32m1126031[m bytes
+ .../cell_map_1797177200774204200_metadata.json     |   16 [32m+[m
+ .../cell_map_1797177200774204200_original.png      |  Bin [31m0[m -> [32m1126031[m bytes
+ .../cell_map_1797177431740346900_corners.png       |  Bin [31m0[m -> [32m874893[m bytes
+ .../cell_map_1797177431740346900_metadata.json     |   16 [32m+[m
+ .../cell_map_1797177431740346900_original.png      |  Bin [31m0[m -> [32m874893[m bytes
+ .../perspective_1797150952413822800_corners.png    |  Bin [31m0[m -> [32m244924[m bytes
+ .../perspective_1797150952413822800_metadata.json  |   96 [32m+[m
+ .../perspective_1797150952413822800_original.png   |  Bin [31m0[m -> [32m235631[m bytes
+ .../perspective_1797150952413822800_warped.png     |  Bin [31m0[m -> [32m199174[m bytes
+ .../perspective_1797150962156091700_corners.png    |  Bin [31m0[m -> [32m2031025[m bytes
+ .../perspective_1797150962156091700_metadata.json  |   96 [32m+[m
+ .../perspective_1797150962156091700_original.png   |  Bin [31m0[m -> [32m2035444[m bytes
+ .../perspective_1797150962156091700_warped.png     |  Bin [31m0[m -> [32m373136[m bytes
+ tests/test_cell_map.py                             |   68 [32m+[m
+ tests/test_grid_detection.py                       |   59 [32m+[m
+ tests/test_grid_size.py                            |   91 [32m+[m
+ tests/test_perspective.py                          |   68 [32m+[m
+ 178 files changed, 116973 insertions(+)

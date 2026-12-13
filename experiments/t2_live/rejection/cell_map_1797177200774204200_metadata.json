@@ -1,0 +1,16 @@
+{
+  "grid_found": false,
+  "frame_size_wh": [
+    1280,
+    720
+  ],
+  "detection_ms": 5.720600000131526,
+  "warp_ms": 0.0,
+  "size_found": false,
+  "size_ms": 0.003499999365885742,
+  "cell_map_found": false,
+  "cell_map_ms": 0.000700001692166552,
+  "index_base": 0,
+  "coordinate_order": "x,y",
+  "bounds_end": "exclusive"
+}

@@ -1,6 +1,6 @@
-# Real-Time AR Word Search Solver — T1 Starter + Robust Preprocessing
+# AR Word Search Solver — T1–T3
 
-This package currently implements **T1 only**. It captures images/video/webcam frames, applies classical preprocessing, measures timing/FPS, saves snapshots, and runs repeatable synthetic-degradation experiments. Grid detection, letter recognition, word search, tracking, and AR projection are later tasks (T2–T5).
+The project implements T1 preprocessing and capture, T2 grid geometry, and T3 still-image solving with letter recognition, orientation selection, and exact and tolerant word search. Live tracking and the AR interface are planned for T4 and T5.
 
 ## 1. Install
 
@@ -69,7 +69,7 @@ Recommended experiment:
 python -m ar_wordsearch --source examples/example_2.jpg --clahe
 ```
 
-Compare the output with CLAHE off. Press **C** to toggle it without restarting. CLAHE can also amplify noise, so it must be evaluated with the resulting binary image and later with T3 letter-recognition accuracy.
+Compare the output with CLAHE off. Press **C** to toggle it without restarting. CLAHE can also amplify noise, so compare both the binary images and T3 letter-recognition accuracy.
 
 ## 4. Blur indication — Motion Blur
 
@@ -94,7 +94,7 @@ The command generates:
 - `blur_detection_calibration.csv`: Laplacian-variance scores for increasing horizontal motion-blur kernel sizes, to help calibrate the warning threshold.
 - PNGs showing corrupted inputs, filter outputs, CLAHE outputs, threshold outputs, and blur-strength examples.
 
-**Metric limitations:** PSNR compares a synthetic degraded image with its original clean image; it does not measure readability. White-pixel ratio is descriptive only. The blur score is a heuristic. Actual letter accuracy and a confusion matrix are evaluated in T3 after the template-based letter reader exists.
+**Metric limitations:** PSNR compares a synthetic degraded image with its original clean image; it does not measure readability. White-pixel ratio is descriptive only. The blur score is a heuristic. Use the T3 evaluation CLI for letter accuracy and confusion matrices.
 
 ## 6. Unit tests
 
@@ -117,7 +117,7 @@ python -m ar_wordsearch --source examples/example_1.png --no-gui --max-frames 1
 - [ ] Compare Otsu / Adaptive with uneven illumination, with CLAHE OFF and ON.
 - [ ] Calibrate the Laplacian-variance blur threshold using sharp and blurred camera frames.
 - [ ] Save about 10 snapshots under different rotations, distances, and lighting.
-- [ ] After T3 exists, evaluate how preprocessing changes letter recognition accuracy.
+- [ ] Use T3 to evaluate how preprocessing changes letter-recognition accuracy.
 
 ## 8. Roadmap
 
@@ -125,6 +125,15 @@ python -m ar_wordsearch --source examples/example_1.png --no-gui --max-frames 1
 - **T3:** multi-font template matching, top-3 candidates, confidence, four rotations, exact/tolerant word search.
 - **T4:** tracking, state machine, blur/stability gating, temporal voting, occlusion and lighting robustness.
 - **T5:** AR overlay, inverse homography projection, occlusion-aware drawing, final integration.
+
+## 9. Run the T3 still-image solver
+
+```bash
+python -m ar_wordsearch.solver --source examples/example_2.jpg --words words.txt --out experiments/t3/integration/example_2
+python -m ar_wordsearch.solver_visual_debug --source examples/example_2.jpg --words words.txt --rotate-input 90 --out experiments/t3/visual_validation/example_2/rot_90
+```
+
+The diagnostic command saves `overlay.png` and `solver_result.json`. See the [T3 integration notes](docs/T3_INTEGRATION_NOTES.md) for the result schema and the [final visual audit](docs/T3_FINAL_VISUAL_AUDIT.md) for all eight overlays and the coordinate checks.
 
 ## Project integrity
 

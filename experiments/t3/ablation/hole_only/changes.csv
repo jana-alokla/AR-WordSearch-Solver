@@ -1,0 +1,3 @@
+image,row_1based,col_1based,actual,baseline,features,effect
+example_2.jpg,6,2,F,P,F,corrected
+example_2.jpg,7,8,V,M,V,corrected

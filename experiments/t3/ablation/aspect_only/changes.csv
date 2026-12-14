@@ -1,0 +1,8 @@
+image,row_1based,col_1based,actual,baseline,features,effect
+example_1.png,3,1,D,D,O,regression
+example_2.jpg,4,4,V,V,M,regression
+example_2.jpg,5,1,Y,V,Y,corrected
+example_2.jpg,7,4,F,F,P,regression
+example_2.jpg,8,8,D,D,O,regression
+example_2.jpg,10,8,Y,V,Y,corrected
+example_2.jpg,11,3,D,D,O,regression

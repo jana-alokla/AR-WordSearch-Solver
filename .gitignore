@@ -16,3 +16,45 @@ __pycache__/
 # System files
 .DS_Store
 Thumbs.db
+
+# T4 generated benchmark images; keep only the curated report examples.
+experiments/t4/geometry_benchmark/images/*
+!experiments/t4/geometry_benchmark/images/distance_example_1_failure.png
+!experiments/t4/geometry_benchmark/images/distance_example_1_success.png
+!experiments/t4/geometry_benchmark/images/rotation_example_1_success.png
+!experiments/t4/geometry_benchmark/images/tilt_example_1_failure.png
+!experiments/t4/geometry_benchmark/images/tilt_example_1_success.png
+!experiments/t4/geometry_benchmark/images/tracking_example_1_gradual_rotation_success_success.png
+experiments/t4/robustness_benchmark/images/*
+!experiments/t4/robustness_benchmark/images/lighting_example_1_clean_success.png
+!experiments/t4/robustness_benchmark/images/lighting_example_1_combined_success.png
+!experiments/t4/robustness_benchmark/images/lighting_example_2_gradient_failure.png
+!experiments/t4/robustness_benchmark/images/occlusion_example_1_25_contiguous_hand_static_success.png
+!experiments/t4/robustness_benchmark/images/occlusion_example_2_35_distributed_pen_moving_frame_3_failure.png
+
+# T4 comparison snapshots are retained selectively; generated bundles are local.
+experiments/t4/live_solver/live_solver_metrics.csv
+experiments/t4/live_solver/summary.json
+experiments/t4/live_solver/snapshot_comparisons/*.json
+experiments/t4/live_solver/*/snapshot_comparisons/*.json
+experiments/t4/live_solver/final_no_clahe/snapshot_comparisons/*.json
+!experiments/t4/live_solver/final_no_clahe/snapshot_comparisons/frame_000384.json
+!experiments/t4/live_solver/final_no_clahe/snapshot_comparisons/frame_000525.json
+experiments/t4/live_solver/stability_retest/snapshot_comparisons/*.json
+!experiments/t4/live_solver/stability_retest/snapshot_comparisons/frame_006074.json
+experiments/t4/live_solver/*/snapshot_comparisons.zip
+experiments/t4/tracking_debug/run_*/
+!experiments/t4/tracking_debug/run_20261215_231200_794500/
+experiments/t4/tracking_debug/run_20261215_231200_794500/*
+!experiments/t4/tracking_debug/run_20261215_231200_794500/tracking_metrics.csv
+!experiments/t4/tracking_debug/run_20261215_231200_794500/tracking_summary.json
+
+# Redundant per-mode summaries are represented in the consolidated summaries.
+experiments/t4/geometry_benchmark/reproduction/
+experiments/t4/robustness_benchmark/reproduction/
+experiments/t4/geometry_benchmark/distance_summary.json
+experiments/t4/geometry_benchmark/rotation_summary.json
+experiments/t4/geometry_benchmark/tilt_summary.json
+experiments/t4/geometry_benchmark/tracking_summary.json
+experiments/t4/robustness_benchmark/occlusion_summary.json
+experiments/t4/robustness_benchmark/lighting_summary.json

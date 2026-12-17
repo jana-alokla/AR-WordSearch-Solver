@@ -1,0 +1,2048 @@
+{
+  "modes": {
+    "rotation": {
+      "mode": "rotation",
+      "synthetic_only": true,
+      "acceptance_letter_accuracy": 0.95,
+      "frame_size_wh": [
+        1280,
+        960
+      ],
+      "results_csv": "rotation_results.csv",
+      "examples": {
+        "example_1": {
+          "runs": 25,
+          "accepted_runs": 25,
+          "acceptance_criterion": "letter_accuracy >= 0.95, exact grid dimensions, resolved orientation",
+          "rotation_acceptance_by_angle": [
+            {
+              "rotation_deg": 0,
+              "accepted": true,
+              "letter_accuracy": 0.99,
+              "corner_mean_error_px": 1.1185641807804947,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 15,
+              "accepted": true,
+              "letter_accuracy": 0.99,
+              "corner_mean_error_px": 1.1772144130217554,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 30,
+              "accepted": true,
+              "letter_accuracy": 0.98,
+              "corner_mean_error_px": 1.0422505964772293,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 45,
+              "accepted": true,
+              "letter_accuracy": 0.97,
+              "corner_mean_error_px": 5.33399452601779,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 60,
+              "accepted": true,
+              "letter_accuracy": 0.96,
+              "corner_mean_error_px": 5.0795217181729155,
+              "word_completeness": 0.875
+            },
+            {
+              "rotation_deg": 75,
+              "accepted": true,
+              "letter_accuracy": 0.98,
+              "corner_mean_error_px": 1.1770112287620704,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 90,
+              "accepted": true,
+              "letter_accuracy": 0.98,
+              "corner_mean_error_px": 1.1191631310023284,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 105,
+              "accepted": true,
+              "letter_accuracy": 0.98,
+              "corner_mean_error_px": 1.17676953342165,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 120,
+              "accepted": true,
+              "letter_accuracy": 0.98,
+              "corner_mean_error_px": 5.079521718172914,
+              "word_completeness": 0.75
+            },
+            {
+              "rotation_deg": 135,
+              "accepted": true,
+              "letter_accuracy": 0.97,
+              "corner_mean_error_px": 5.33399452601779,
+              "word_completeness": 0.875
+            },
+            {
+              "rotation_deg": 150,
+              "accepted": true,
+              "letter_accuracy": 0.99,
+              "corner_mean_error_px": 5.079521718172917,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 165,
+              "accepted": true,
+              "letter_accuracy": 0.97,
+              "corner_mean_error_px": 4.83623884941796,
+              "word_completeness": 0.875
+            },
+            {
+              "rotation_deg": 180,
+              "accepted": true,
+              "letter_accuracy": 0.99,
+              "corner_mean_error_px": 1.119190077332627,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 195,
+              "accepted": true,
+              "letter_accuracy": 0.99,
+              "corner_mean_error_px": 4.836238849417902,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 210,
+              "accepted": true,
+              "letter_accuracy": 0.98,
+              "corner_mean_error_px": 1.043047036959177,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 225,
+              "accepted": true,
+              "letter_accuracy": 0.99,
+              "corner_mean_error_px": 1.3130912148447944,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 240,
+              "accepted": true,
+              "letter_accuracy": 0.99,
+              "corner_mean_error_px": 1.0417521530349456,
+              "word_completeness": 0.875
+            },
+            {
+              "rotation_deg": 255,
+              "accepted": true,
+              "letter_accuracy": 0.97,
+              "corner_mean_error_px": 4.836238849417964,
+              "word_completeness": 0.875
+            },
+            {
+              "rotation_deg": 270,
+              "accepted": true,
+              "letter_accuracy": 0.97,
+              "corner_mean_error_px": 1.1189261823804133,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 285,
+              "accepted": true,
+              "letter_accuracy": 0.99,
+              "corner_mean_error_px": 4.836238849417951,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 300,
+              "accepted": true,
+              "letter_accuracy": 0.97,
+              "corner_mean_error_px": 5.079521718172921,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 315,
+              "accepted": true,
+              "letter_accuracy": 0.98,
+              "corner_mean_error_px": 5.333994526017764,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 330,
+              "accepted": true,
+              "letter_accuracy": 1.0,
+              "corner_mean_error_px": 5.079521718173012,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 345,
+              "accepted": true,
+              "letter_accuracy": 0.98,
+              "corner_mean_error_px": 1.1760017641464606,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 360,
+              "accepted": true,
+              "letter_accuracy": 0.99,
+              "corner_mean_error_px": 1.1185641807804747,
+              "word_completeness": 1.0
+            }
+          ],
+          "median_solver_ms": 211.33970000664704
+        },
+        "example_2": {
+          "runs": 25,
+          "accepted_runs": 25,
+          "acceptance_criterion": "letter_accuracy >= 0.95, exact grid dimensions, resolved orientation",
+          "rotation_acceptance_by_angle": [
+            {
+              "rotation_deg": 0,
+              "accepted": true,
+              "letter_accuracy": 0.9513888888888888,
+              "corner_mean_error_px": 1.8250737599310016,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 15,
+              "accepted": true,
+              "letter_accuracy": 0.9791666666666666,
+              "corner_mean_error_px": 1.6164313798998788,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 30,
+              "accepted": true,
+              "letter_accuracy": 0.9513888888888888,
+              "corner_mean_error_px": 1.8575810151645038,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 45,
+              "accepted": true,
+              "letter_accuracy": 0.9722222222222222,
+              "corner_mean_error_px": 1.8176387943676713,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 60,
+              "accepted": true,
+              "letter_accuracy": 0.9861111111111112,
+              "corner_mean_error_px": 1.785676253990022,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 75,
+              "accepted": true,
+              "letter_accuracy": 0.9791666666666666,
+              "corner_mean_error_px": 1.5694508571812926,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 90,
+              "accepted": true,
+              "letter_accuracy": 0.9652777777777778,
+              "corner_mean_error_px": 1.8225247756326226,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 105,
+              "accepted": true,
+              "letter_accuracy": 0.9652777777777778,
+              "corner_mean_error_px": 1.6048017441722147,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 120,
+              "accepted": true,
+              "letter_accuracy": 0.9583333333333334,
+              "corner_mean_error_px": 1.825522998468371,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 135,
+              "accepted": true,
+              "letter_accuracy": 0.9652777777777778,
+              "corner_mean_error_px": 1.7872207079489792,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 150,
+              "accepted": true,
+              "letter_accuracy": 0.9861111111111112,
+              "corner_mean_error_px": 1.7676443619764548,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 165,
+              "accepted": true,
+              "letter_accuracy": 0.9722222222222222,
+              "corner_mean_error_px": 1.5707560247210233,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 180,
+              "accepted": true,
+              "letter_accuracy": 0.9652777777777778,
+              "corner_mean_error_px": 1.8224751254914267,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 195,
+              "accepted": true,
+              "letter_accuracy": 0.9722222222222222,
+              "corner_mean_error_px": 1.6172699778544786,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 210,
+              "accepted": true,
+              "letter_accuracy": 0.9513888888888888,
+              "corner_mean_error_px": 1.8578131943330933,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 225,
+              "accepted": true,
+              "letter_accuracy": 0.9652777777777778,
+              "corner_mean_error_px": 1.815529865052883,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 240,
+              "accepted": true,
+              "letter_accuracy": 0.9791666666666666,
+              "corner_mean_error_px": 1.7839330549752366,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 255,
+              "accepted": true,
+              "letter_accuracy": 0.9652777777777778,
+              "corner_mean_error_px": 1.5688540068237273,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 270,
+              "accepted": true,
+              "letter_accuracy": 0.9583333333333334,
+              "corner_mean_error_px": 1.825367207422734,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 285,
+              "accepted": true,
+              "letter_accuracy": 0.9652777777777778,
+              "corner_mean_error_px": 1.6071432121774647,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 300,
+              "accepted": true,
+              "letter_accuracy": 0.9652777777777778,
+              "corner_mean_error_px": 1.82862300428104,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 315,
+              "accepted": true,
+              "letter_accuracy": 0.9652777777777778,
+              "corner_mean_error_px": 1.7884094184822708,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 330,
+              "accepted": true,
+              "letter_accuracy": 1.0,
+              "corner_mean_error_px": 1.7673816408819132,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 345,
+              "accepted": true,
+              "letter_accuracy": 0.9791666666666666,
+              "corner_mean_error_px": 1.5708517769310488,
+              "word_completeness": 1.0
+            },
+            {
+              "rotation_deg": 360,
+              "accepted": true,
+              "letter_accuracy": 0.9513888888888888,
+              "corner_mean_error_px": 1.8250737599310602,
+              "word_completeness": 1.0
+            }
+          ],
+          "median_solver_ms": 253.1701999832876
+        }
+      },
+      "rotation_angles_deg": [
+        0,
+        15,
+        30,
+        45,
+        60,
+        75,
+        90,
+        105,
+        120,
+        135,
+        150,
+        165,
+        180,
+        195,
+        210,
+        225,
+        240,
+        255,
+        270,
+        285,
+        300,
+        315,
+        330,
+        345,
+        360
+      ],
+      "distance_cell_pitches_px": null,
+      "tilt_angles_deg": null,
+      "tilt_axes": null,
+      "physical_tilt_model": null
+    },
+    "distance": {
+      "mode": "distance",
+      "synthetic_only": true,
+      "acceptance_letter_accuracy": 0.95,
+      "frame_size_wh": [
+        1280,
+        960
+      ],
+      "results_csv": "distance_results.csv",
+      "examples": {
+        "example_1": {
+          "runs": 8,
+          "accepted_runs": 3,
+          "acceptance_criterion": "letter_accuracy >= 0.95, exact grid dimensions, resolved orientation",
+          "minimum_readable_cell_pitch_px": 24.00000411208945,
+          "word_search_completeness_by_pitch": [
+            {
+              "actual_source_cell_pitch_px": 8.000001879812316,
+              "word_completeness": 0.0,
+              "exact_found_words": [],
+              "uncertain_found_words": [],
+              "missing_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ]
+            },
+            {
+              "actual_source_cell_pitch_px": 9.999997767722874,
+              "word_completeness": 0.0,
+              "exact_found_words": [],
+              "uncertain_found_words": [],
+              "missing_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ]
+            },
+            {
+              "actual_source_cell_pitch_px": 12.000002819718475,
+              "word_completeness": 0.0,
+              "exact_found_words": [],
+              "uncertain_found_words": [],
+              "missing_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ]
+            },
+            {
+              "actual_source_cell_pitch_px": 16.00000223227713,
+              "word_completeness": 0.625,
+              "exact_found_words": [
+                "CORNER",
+                "EDGE",
+                "KERNEL",
+                "PIXEL"
+              ],
+              "uncertain_found_words": [
+                "CAMERA"
+              ],
+              "missing_words": [
+                "FILTER",
+                "MATRIX",
+                "VISION"
+              ]
+            },
+            {
+              "actual_source_cell_pitch_px": 20.00000317218329,
+              "word_completeness": 0.75,
+              "exact_found_words": [
+                "CORNER",
+                "EDGE",
+                "KERNEL",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [
+                "CAMERA"
+              ],
+              "missing_words": [
+                "FILTER",
+                "MATRIX"
+              ]
+            },
+            {
+              "actual_source_cell_pitch_px": 24.00000411208945,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "actual_source_cell_pitch_px": 31.999998355164223,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "actual_source_cell_pitch_px": 39.99999718028151,
+              "word_completeness": 0.875,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": [
+                "EDGE"
+              ]
+            }
+          ],
+          "median_solver_ms": 207.64369999233168
+        },
+        "example_2": {
+          "runs": 8,
+          "accepted_runs": 2,
+          "acceptance_criterion": "letter_accuracy >= 0.95, exact grid dimensions, resolved orientation",
+          "minimum_readable_cell_pitch_px": 24.000002038752612,
+          "word_search_completeness_by_pitch": [
+            {
+              "actual_source_cell_pitch_px": 8.000002803284838,
+              "word_completeness": 0.0,
+              "exact_found_words": [],
+              "uncertain_found_words": [],
+              "missing_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ]
+            },
+            {
+              "actual_source_cell_pitch_px": 10.0,
+              "word_completeness": 0.0,
+              "exact_found_words": [],
+              "uncertain_found_words": [],
+              "missing_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ]
+            },
+            {
+              "actual_source_cell_pitch_px": 11.99999719671516,
+              "word_completeness": 0.5,
+              "exact_found_words": [
+                "CAMERA",
+                "FILTER",
+                "PIXEL"
+              ],
+              "uncertain_found_words": [
+                "EDGE"
+              ],
+              "missing_words": [
+                "CORNER",
+                "KERNEL",
+                "MATRIX",
+                "VISION"
+              ]
+            },
+            {
+              "actual_source_cell_pitch_px": 15.999997961247397,
+              "word_completeness": 0.625,
+              "exact_found_words": [
+                "FILTER",
+                "PIXEL"
+              ],
+              "uncertain_found_words": [
+                "KERNEL",
+                "MATRIX",
+                "VISION"
+              ],
+              "missing_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE"
+              ]
+            },
+            {
+              "actual_source_cell_pitch_px": 20.000000000000007,
+              "word_completeness": 0.75,
+              "exact_found_words": [
+                "CORNER",
+                "KERNEL",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [
+                "FILTER",
+                "MATRIX"
+              ],
+              "missing_words": [
+                "CAMERA",
+                "EDGE"
+              ]
+            },
+            {
+              "actual_source_cell_pitch_px": 24.000002038752612,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX"
+              ],
+              "uncertain_found_words": [
+                "PIXEL",
+                "VISION"
+              ],
+              "missing_words": []
+            },
+            {
+              "actual_source_cell_pitch_px": 31.99999847093554,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [
+                "EDGE",
+                "FILTER"
+              ],
+              "missing_words": []
+            },
+            {
+              "actual_source_cell_pitch_px": 40.00000000000001,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [
+                "EDGE"
+              ],
+              "missing_words": []
+            }
+          ],
+          "median_solver_ms": 240.3539500082843
+        }
+      },
+      "rotation_angles_deg": null,
+      "distance_cell_pitches_px": [
+        8,
+        10,
+        12,
+        16,
+        20,
+        24,
+        32,
+        40
+      ],
+      "tilt_angles_deg": null,
+      "tilt_axes": null,
+      "physical_tilt_model": null
+    },
+    "tilt": {
+      "mode": "tilt",
+      "synthetic_only": true,
+      "acceptance_letter_accuracy": 0.95,
+      "frame_size_wh": [
+        1280,
+        960
+      ],
+      "results_csv": "tilt_results.csv",
+      "examples": {
+        "example_1": {
+          "runs": 32,
+          "accepted_runs": 25,
+          "acceptance_criterion": "letter_accuracy >= 0.95, exact grid dimensions, resolved orientation",
+          "maximum_supported_tilt_deg_by_axis": {
+            "horizontal": 60,
+            "vertical": 55
+          },
+          "highest_isolated_passing_tilt_deg_by_axis": {
+            "horizontal": 60,
+            "vertical": 55
+          },
+          "word_search_completeness_by_axis_angle": [
+            {
+              "axis": "horizontal",
+              "tilt_deg": 0,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 5,
+              "word_completeness": 0.875,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": [
+                "EDGE"
+              ]
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 10,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [
+                "EDGE"
+              ],
+              "missing_words": []
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 15,
+              "word_completeness": 0.875,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": [
+                "EDGE"
+              ]
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 20,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [
+                "EDGE"
+              ],
+              "missing_words": []
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 25,
+              "word_completeness": 0.875,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": [
+                "EDGE"
+              ]
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 30,
+              "word_completeness": 0.875,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "FILTER",
+                "KERNEL",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [
+                "EDGE"
+              ],
+              "missing_words": [
+                "MATRIX"
+              ]
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 35,
+              "word_completeness": 0.875,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": [
+                "EDGE"
+              ]
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 40,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 45,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [
+                "EDGE"
+              ],
+              "missing_words": []
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 50,
+              "word_completeness": 0.875,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": [
+                "EDGE"
+              ]
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 55,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "VISION"
+              ],
+              "uncertain_found_words": [
+                "PIXEL"
+              ],
+              "missing_words": []
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 60,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 65,
+              "word_completeness": 0.875,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": [
+                "PIXEL"
+              ]
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 70,
+              "word_completeness": 0.0,
+              "exact_found_words": [],
+              "uncertain_found_words": [],
+              "missing_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ]
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 75,
+              "word_completeness": 0.125,
+              "exact_found_words": [
+                "CAMERA"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": [
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ]
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 0,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 5,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 10,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 15,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 20,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 25,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 30,
+              "word_completeness": 0.875,
+              "exact_found_words": [
+                "CAMERA",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": [
+                "CORNER"
+              ]
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 35,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 40,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 45,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 50,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 55,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 60,
+              "word_completeness": 0.875,
+              "exact_found_words": [
+                "CAMERA",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [
+                "CORNER"
+              ],
+              "missing_words": [
+                "EDGE"
+              ]
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 65,
+              "word_completeness": 0.625,
+              "exact_found_words": [
+                "CORNER",
+                "MATRIX"
+              ],
+              "uncertain_found_words": [
+                "EDGE",
+                "FILTER",
+                "PIXEL"
+              ],
+              "missing_words": [
+                "CAMERA",
+                "KERNEL",
+                "VISION"
+              ]
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 70,
+              "word_completeness": 0.375,
+              "exact_found_words": [
+                "FILTER"
+              ],
+              "uncertain_found_words": [
+                "KERNEL",
+                "VISION"
+              ],
+              "missing_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "MATRIX",
+                "PIXEL"
+              ]
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 75,
+              "word_completeness": 0.0,
+              "exact_found_words": [],
+              "uncertain_found_words": [],
+              "missing_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ]
+            }
+          ],
+          "median_solver_ms": 214.65815001283772
+        },
+        "example_2": {
+          "runs": 32,
+          "accepted_runs": 23,
+          "acceptance_criterion": "letter_accuracy >= 0.95, exact grid dimensions, resolved orientation",
+          "maximum_supported_tilt_deg_by_axis": {
+            "horizontal": 35,
+            "vertical": 5
+          },
+          "highest_isolated_passing_tilt_deg_by_axis": {
+            "horizontal": 60,
+            "vertical": 55
+          },
+          "word_search_completeness_by_axis_angle": [
+            {
+              "axis": "horizontal",
+              "tilt_deg": 0,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [
+                "EDGE",
+                "FILTER"
+              ],
+              "missing_words": []
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 5,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 10,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [
+                "EDGE"
+              ],
+              "missing_words": []
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 15,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 20,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [
+                "EDGE"
+              ],
+              "missing_words": []
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 25,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 30,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 35,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [
+                "EDGE"
+              ],
+              "missing_words": []
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 40,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [
+                "EDGE"
+              ],
+              "missing_words": []
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 45,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [
+                "EDGE"
+              ],
+              "missing_words": []
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 50,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 55,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 60,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 65,
+              "word_completeness": 0.0,
+              "exact_found_words": [],
+              "uncertain_found_words": [],
+              "missing_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ]
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 70,
+              "word_completeness": 0.0,
+              "exact_found_words": [],
+              "uncertain_found_words": [],
+              "missing_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ]
+            },
+            {
+              "axis": "horizontal",
+              "tilt_deg": 75,
+              "word_completeness": 0.0,
+              "exact_found_words": [],
+              "uncertain_found_words": [],
+              "missing_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ]
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 0,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [
+                "EDGE",
+                "FILTER"
+              ],
+              "missing_words": []
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 5,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 10,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "KERNEL",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [
+                "EDGE",
+                "FILTER",
+                "MATRIX"
+              ],
+              "missing_words": []
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 15,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 20,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [
+                "EDGE"
+              ],
+              "missing_words": []
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 25,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [
+                "EDGE"
+              ],
+              "missing_words": []
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 30,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 35,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 40,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 45,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [],
+              "missing_words": []
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 50,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [
+                "EDGE"
+              ],
+              "missing_words": []
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 55,
+              "word_completeness": 1.0,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ],
+              "uncertain_found_words": [
+                "EDGE"
+              ],
+              "missing_words": []
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 60,
+              "word_completeness": 0.0,
+              "exact_found_words": [],
+              "uncertain_found_words": [],
+              "missing_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ]
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 65,
+              "word_completeness": 0.0,
+              "exact_found_words": [],
+              "uncertain_found_words": [],
+              "missing_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ]
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 70,
+              "word_completeness": 0.75,
+              "exact_found_words": [
+                "CAMERA",
+                "CORNER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL"
+              ],
+              "uncertain_found_words": [
+                "FILTER"
+              ],
+              "missing_words": [
+                "EDGE",
+                "VISION"
+              ]
+            },
+            {
+              "axis": "vertical",
+              "tilt_deg": 75,
+              "word_completeness": 0.0,
+              "exact_found_words": [],
+              "uncertain_found_words": [],
+              "missing_words": [
+                "CAMERA",
+                "CORNER",
+                "EDGE",
+                "FILTER",
+                "KERNEL",
+                "MATRIX",
+                "PIXEL",
+                "VISION"
+              ]
+            }
+          ],
+          "median_solver_ms": 248.66784999903757
+        }
+      },
+      "rotation_angles_deg": null,
+      "distance_cell_pitches_px": null,
+      "tilt_angles_deg": [
+        0,
+        5,
+        10,
+        15,
+        20,
+        25,
+        30,
+        35,
+        40,
+        45,
+        50,
+        55,
+        60,
+        65,
+        70,
+        75
+      ],
+      "tilt_axes": [
+        "horizontal",
+        "vertical"
+      ],
+      "physical_tilt_model": "pinhole projection; centered planar board; focal_length_px=1200"
+    },
+    "tracking": {
+      "mode": "tracking",
+      "synthetic_only": true,
+      "acceptance_letter_accuracy": 0.95,
+      "frame_size_wh": [
+        1280,
+        960
+      ],
+      "results_csv": "tracking_results.csv",
+      "sequences": {
+        "example_1": {
+          "gradual_rotation": {
+            "updates": 6,
+            "successful_updates": 6,
+            "success_rate": 1.0,
+            "initial_detection_success": true,
+            "initial_detection_ms": 32.72239997750148,
+            "tracker_initialization_ms": 24.7220000019297,
+            "maximum_corner_error_px": 1.2314194841012387,
+            "median_corner_error_px": 1.1185641807804947,
+            "maximum_individual_corner_error_px": 1.4540750263626936,
+            "maximum_accumulated_drift_px": 0.112855303320744,
+            "tracking_failures": 0,
+            "median_update_processing_ms": 35.00704999896698
+          },
+          "increasing_decreasing_scale": {
+            "updates": 8,
+            "successful_updates": 8,
+            "success_rate": 1.0,
+            "initial_detection_success": true,
+            "initial_detection_ms": 30.58489999966696,
+            "tracker_initialization_ms": 23.980400001164526,
+            "maximum_corner_error_px": 2.458498761148194,
+            "median_corner_error_px": 1.859400080518991,
+            "maximum_individual_corner_error_px": 3.418843869843518,
+            "maximum_accumulated_drift_px": 1.3942259213852704,
+            "tracking_failures": 0,
+            "median_update_processing_ms": 34.213099992484786
+          },
+          "gradual_horizontal_tilt": {
+            "updates": 10,
+            "successful_updates": 10,
+            "success_rate": 1.0,
+            "initial_detection_success": true,
+            "initial_detection_ms": 32.593199983239174,
+            "tracker_initialization_ms": 24.23000000999309,
+            "maximum_corner_error_px": 2.5460391505679745,
+            "median_corner_error_px": 2.489313995941541,
+            "maximum_individual_corner_error_px": 2.8971325294528465,
+            "maximum_accumulated_drift_px": 0.15862984900321475,
+            "tracking_failures": 0,
+            "median_update_processing_ms": 10.562150011537597
+          },
+          "gradual_vertical_tilt": {
+            "updates": 10,
+            "successful_updates": 10,
+            "success_rate": 1.0,
+            "initial_detection_success": true,
+            "initial_detection_ms": 33.37049999390729,
+            "tracker_initialization_ms": 22.24019999266602,
+            "maximum_corner_error_px": 2.546558497368525,
+            "median_corner_error_px": 2.4752951974979878,
+            "maximum_individual_corner_error_px": 2.878768169221659,
+            "maximum_accumulated_drift_px": 0.1704406494388948,
+            "tracking_failures": 0,
+            "median_update_processing_ms": 10.585349999018945
+          }
+        },
+        "example_2": {
+          "gradual_rotation": {
+            "updates": 6,
+            "successful_updates": 6,
+            "success_rate": 1.0,
+            "initial_detection_success": true,
+            "initial_detection_ms": 37.64359999331646,
+            "tracker_initialization_ms": 23.862400004873052,
+            "maximum_corner_error_px": 1.9366839260895756,
+            "median_corner_error_px": 1.8250737599310016,
+            "maximum_individual_corner_error_px": 2.5505236176866153,
+            "maximum_accumulated_drift_px": 0.111610166158574,
+            "tracking_failures": 0,
+            "median_update_processing_ms": 11.186550007550977
+          },
+          "increasing_decreasing_scale": {
+            "updates": 8,
+            "successful_updates": 8,
+            "success_rate": 1.0,
+            "initial_detection_success": true,
+            "initial_detection_ms": 37.52290000556968,
+            "tracker_initialization_ms": 24.67330000945367,
+            "maximum_corner_error_px": 3.9184068900004423,
+            "median_corner_error_px": 2.9709202240778945,
+            "maximum_individual_corner_error_px": 4.616576769983688,
+            "maximum_accumulated_drift_px": 2.2916121619679997,
+            "tracking_failures": 0,
+            "median_update_processing_ms": 22.184400004334748
+          },
+          "gradual_horizontal_tilt": {
+            "updates": 10,
+            "successful_updates": 10,
+            "success_rate": 1.0,
+            "initial_detection_success": true,
+            "initial_detection_ms": 38.984799990430474,
+            "tracker_initialization_ms": 23.078400001395494,
+            "maximum_corner_error_px": 3.0708344175728977,
+            "median_corner_error_px": 2.9472892953219993,
+            "maximum_individual_corner_error_px": 3.690498556086514,
+            "maximum_accumulated_drift_px": 0.21468327605442994,
+            "tracking_failures": 0,
+            "median_update_processing_ms": 11.552699987078086
+          },
+          "gradual_vertical_tilt": {
+            "updates": 10,
+            "successful_updates": 10,
+            "success_rate": 1.0,
+            "initial_detection_success": true,
+            "initial_detection_ms": 39.92680000374094,
+            "tracker_initialization_ms": 27.14299998478964,
+            "maximum_corner_error_px": 3.080439144382328,
+            "median_corner_error_px": 2.9886482734938737,
+            "maximum_individual_corner_error_px": 3.618497369507918,
+            "maximum_accumulated_drift_px": 0.15041328195276904,
+            "tracking_failures": 0,
+            "median_update_processing_ms": 11.945599995669909
+          }
+        }
+      }
+    }
+  },
+  "synthetic_only": true,
+  "real_camera_validation": "not performed; requires manual protocol"
+}

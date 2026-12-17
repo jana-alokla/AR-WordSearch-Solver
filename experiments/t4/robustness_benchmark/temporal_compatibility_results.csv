@@ -1,0 +1,9 @@
+example,condition,recognition_eligible_frames,gate_sharp_frames,median_gate_processing_ms,clean_board_blur_score,gate_sharpness_threshold_used,accepted_voting_observations,voting_consensus_ready,replacement_reference_initialized,replacement_initialization_status,replacement_status,replacement_confirmed,replacement_changed_cell_fraction,replacement_comparable_cell_fraction,replacement_sustained_confirmation_count,replacement_occlusion_false_positive,replacement_detector_median_ms,reader_reading_ms,occluded_area_fraction
+example_1,clean,4,7,9.131800004979596,1059.7375170616729,529.8687585308364,3,True,True,REFERENCE_INITIALIZED,UNCHANGED,False,0.0,1.0,0,False,6.018000014591962,,0.0
+example_1,occlusion_25,4,7,10.422899998957291,1059.7375170616729,529.8687585308364,3,True,True,REFERENCE_INITIALIZED,UNCHANGED,False,0.17777777777777778,0.9,0,False,5.236249984591268,,0.25
+example_1,shadow,4,7,8.294800005387515,1059.7375170616729,529.8687585308364,3,True,True,REFERENCE_INITIALIZED,UNCHANGED,False,0.0,1.0,0,False,6.345450005028397,,0.0
+example_1,motion_blur,0,0,10.76979999197647,1059.7375170616729,529.8687585308364,0,False,False,INSUFFICIENT_EVIDENCE,INSUFFICIENT_EVIDENCE,False,,0.0,0,False,0.0019500002963468432,,0.0
+example_2,clean,4,7,2.5615000049583614,486.46829595628907,243.23414797814453,3,True,True,REFERENCE_INITIALIZED,UNCHANGED,False,0.0,1.0,0,False,12.175700001535006,,0.0
+example_2,occlusion_25,4,7,2.9018000059295446,486.46829595628907,243.23414797814453,3,True,True,REFERENCE_INITIALIZED,UNCHANGED,False,0.184,0.8680555555555556,0,False,7.69255000341218,,0.25
+example_2,shadow,4,7,2.5597999920137227,486.46829595628907,243.23414797814453,3,True,True,REFERENCE_INITIALIZED,UNCHANGED,False,0.0,1.0,0,False,8.584249997511506,,0.0
+example_2,motion_blur,0,0,3.113800019491464,486.46829595628907,243.23414797814453,0,False,False,INSUFFICIENT_EVIDENCE,INSUFFICIENT_EVIDENCE,False,,0.0,0,False,0.0008999923011288047,,0.0

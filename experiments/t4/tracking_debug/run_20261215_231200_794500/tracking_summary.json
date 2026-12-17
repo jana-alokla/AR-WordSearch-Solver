@@ -1,0 +1,44 @@
+{
+  "processed_frames": 1946,
+  "actual_frame_resolution_wh": [
+    1280,
+    720
+  ],
+  "full_detection_attempts": 644,
+  "full_detection_successes": 255,
+  "full_detection_ratio": 0.3307652799178223,
+  "stable_interval_frames": 0,
+  "stable_interval_detection_attempts": 0,
+  "stable_interval_detection_ratio": null,
+  "tracking_successes": 1627,
+  "tracking_failures": 2,
+  "reacquisition_count": 1,
+  "reacquisition_latency_ms": [
+    171.98270000517368
+  ],
+  "mean_reacquisition_latency_ms": 171.98270000517368,
+  "ground_truth_corner_error_available": false,
+  "operator_marked_stable_interval": false,
+  "note": "Reprojection error is an internal LK/RANSAC fit metric. No ground-truth corners are supplied by this diagnostic.",
+  "capture_to_display_timing_note": "Measured from read start through cv2.imshow submission; excludes waitKey, display vsync, and physical monitor presentation.",
+  "detection_interval_frames": 5,
+  "capture_resolution_requested_wh": [
+    1280,
+    720
+  ],
+  "processing_mode": "diagnostic_only",
+  "csv_file": "tracking_metrics.csv",
+  "actual_frame_resolutions_wh": [
+    [
+      1280,
+      720
+    ]
+  ],
+  "median_processing_time_ms": 11.82630000403151,
+  "median_capture_to_display_loop_ms": 22.452250006608665,
+  "median_fps": 44.53896761066915,
+  "reacquisition_latencies_ms": [
+    171.98270000517368
+  ],
+  "median_reacquisition_latency_ms": 171.98270000517368
+}

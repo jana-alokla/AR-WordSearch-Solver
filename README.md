@@ -1,6 +1,6 @@
-# AR Word Search Solver — T1–T3
+# AR Word Search Solver — T1–T4.7.4
 
-The project implements T1 preprocessing and capture, T2 grid geometry, and T3 still-image solving with letter recognition, orientation selection, and exact and tolerant word search. Live tracking and the AR interface are planned for T4 and T5.
+The project implements T1 preprocessing and capture, T2 grid geometry, T3 still-image solving with letter recognition, orientation selection, and exact and tolerant word search, and the T4.7.4 streaming solver. The final AR renderer and package-entry-point integration remain planned for T5.
 
 ## 1. Install
 
@@ -123,7 +123,7 @@ python -m ar_wordsearch --source examples/example_1.png --no-gui --max-frames 1
 
 - **T2:** grid frame detection, corners, homography, unknown row/column count, cell map and neighbors.
 - **T3:** multi-font template matching, top-3 candidates, confidence, four rotations, exact/tolerant word search.
-- **T4:** tracking, state machine, blur/stability gating, temporal voting, occlusion and lighting robustness.
+- **T4:** tracking, state machine, blur/stability gating, temporal voting, occlusion and lighting robustness, and the separate streaming solver diagnostic described below.
 - **T5:** AR overlay, inverse homography projection, occlusion-aware drawing, final integration.
 
 ## 9. Run the T3 still-image solver
@@ -134,6 +134,58 @@ python -m ar_wordsearch.solver_visual_debug --source examples/example_2.jpg --wo
 ```
 
 The diagnostic command saves `overlay.png` and `solver_result.json`. See the [T3 integration notes](docs/T3_INTEGRATION_NOTES.md) for the result schema and the [final visual audit](docs/T3_FINAL_VISUAL_AUDIT.md) for all eight overlays and the coordinate checks.
+
+## 10. T4 live solver, benchmarks, and handoff
+
+The streaming solver is intentionally separate from the package entry point and T5 renderer. It processes each frame through `LiveSolver`, tracks with Lucas–Kanade/RANSAC, gates recognition on board stability and sharpness, votes over five eligible observations, and caches canonical word-search paths. It does not save camera images or videos.
+
+Replacement checks compare per-cell fingerprints with a two-pixel search in normalized fingerprint space and compare fresh eligible letter readings against the fixed trusted consensus matrix. Appearance changes alone cannot confirm a replacement: widespread, high-confidence letter changes must also persist across distinct observations. Unknown, low-confidence, stale, and reused observations do not count as changed letters. Replacement behavior has been tested synthetically only; a second physical puzzle was unavailable.
+
+For a live-camera diagnostic on Windows, request the validated 1280×720 capture mode and use a unique temporary output directory so existing evidence is not overwritten:
+
+```powershell
+$liveOut = Join-Path $env:TEMP ("ar-word-search-t4-live-" + [guid]::NewGuid().ToString("N"))
+.\.venv\Scripts\python.exe -B -m ar_wordsearch.live_solver_debug --source 0 --words words.txt --width 1280 --height 720 --sharpness-threshold 100 --out $liveOut
+```
+
+The validated 100 sharpness threshold was used in the final retained camera retest; it is a camera-specific starting point, not the code default or a portable calibration. The default configuration uses CLAHE, a six-frame full-detection interval, 12-frame recognition interval while tracking, five-observation voting, and replacement checks every 30 frames. Confirm the camera's actual resolution and calibrate sharpness before comparing results.
+
+`--source` accepts a camera index (`0`), video, image, or image folder. The diagnostic writes `live_solver_metrics.csv` and `summary.json` to `--out`. Use **M** to mark/unmark a stable-scene measurement interval, **R** to reset the solver, **S** to run a one-off same-frame T3 snapshot versus current live-geometry recognition comparison, and **Q**, **Esc**, or the window close button to exit. The optional **S** report is JSON under `snapshot_comparisons/`; it does not save the camera frame, but runs the complete still-image solver once and adds its latency to that loop. Metrics include recognition matrices/coverage, actual input dimensions, per-frame processing and complete-loop latency, detection ratio, tracking loss/reacquisition, replacement diagnostics, and reanchor/canonical-correspondence details. Pending replacement suspicions prioritize a fresh eligible read; blurry or unstable frames do not trigger verification.
+
+Supported calibration and cadence options (defaults shown):
+
+- `--detection-interval` (default `6`), `--lock-confirmations` (default `2`), and `--lost-timeout-seconds` (default `2.0`).
+- `--sharpness-threshold` (provisional; default `3000`), `--stable-confirmations` (default `3`), `--max-mean-corner-displacement-px` (default `1.5`), `--max-corner-displacement-px` (default `3.0`), and `--sharp-frame-confirmations` (default `2`).
+- `--lock-corner-tolerance-px` (default `5`), `--reanchor-corner-tolerance-px` (default `12`), `--recognition-interval` (default `1`), `--track-recognition-interval` (default `12`), `--replacement-check-interval` (default `30`), and `--replacement-verification-interval` (default `6`).
+- `--reanchor-quality-reset-px` (default `3`): detector corrections larger than this reset geometric stability history, not blur checks.
+- `--min-voting-agreement` (default `0.60`), `--matrix-correction-confirmations` (default `3`), `--matrix-min-letter-confidence` (default `0.65`), `--matrix-min-letter-margin` (default `0.05`), and `--lighting-strategy` (`none`, `clahe`, `background`, or `adaptive`; default `clahe`).
+- `--width`, `--height`, `--words`, and `--out` configure the capture request and input/output paths. Camera drivers may return dimensions different from the requested size; the actual dimensions are recorded.
+
+### T4 benchmark reproduction and retained results
+
+Run the synthetic studies from the repository root. These PowerShell commands create fresh output directories under the system temporary directory; they do not overwrite retained evidence:
+
+```powershell
+$runRoot = Join-Path $env:TEMP ("ar-word-search-t4-" + [guid]::NewGuid().ToString("N"))
+.\.venv\Scripts\python.exe -B -m ar_wordsearch.geometry_benchmark --mode all --out (Join-Path $runRoot "geometry")
+.\.venv\Scripts\python.exe -B -m ar_wordsearch.robustness_benchmark --mode all --out (Join-Path $runRoot "robustness")
+```
+
+These runs produce consolidated summaries, per-mode summaries, result CSVs, and generated images. The per-mode summaries duplicate sections of the consolidated summaries; generated images are local outputs except for the small curated report set. All benchmark results are synthetic, not camera validation. The synthetic distance sweep's minimum accepted source-cell pitch was about 24 px for the tested examples, using the benchmark's letter-accuracy, grid-dimensions, and orientation criteria; it is not a universal or real-camera readability threshold.
+
+The retained real-camera `final_retest` was recorded at 1280×720 over 1,100 frames: median complete-loop throughput was 19.61 FPS; the marked 644-frame stable interval had a 16.61% full-detection ratio; tracking updates succeeded 929/930 times; and the run recorded one consensus search and 43 cache hits. One replacement suspicion resolved in the same frame; no physical replacement was confirmed or tested. `words.txt` requests nine words: eight are physically present and `ROBOT` is intentionally absent. The run found seven of the eight present words, missed `EDGE`, and correctly rejected `ROBOT`. Similar-letter recognition errors remain. The saved metrics do not record every effective CLI setting or the camera hardware, so preserve those details separately for future comparisons. The earlier `final_validation` run is retained as comparison evidence.
+
+The benchmark's tracking, occlusion, lighting, temporal, and replacement scenarios are synthetic. Integrated live-camera tracking metrics are real-camera observations, not ground-truth geometric accuracy. Do not present synthetic replacement results as physical replacement validation.
+
+Run the complete test suite from the repository root:
+
+```powershell
+.\.venv\Scripts\python.exe -B -m unittest discover -s tests -v
+```
+
+For parser help, use `.\.venv\Scripts\python.exe -B -m ar_wordsearch.live_solver_debug --source 0 --help`. The earlier T3 frozen-snapshot diagnostic remains available through its legacy `--camera` interface.
+
+The T4 technical reference, source-level algorithm details, measurements, limitations, and deliverable checklist are in [docs/T4_REPORT.md](docs/T4_REPORT.md). For the public `LiveFrameResult` contract, canonical coordinate and homography semantics, and T5 integration example, see [docs/T5_HANDOFF.md](docs/T5_HANDOFF.md).
 
 ## Project integrity
 

@@ -8,10 +8,52 @@ from unittest.mock import patch
 import cv2
 import numpy as np
 
-from ar_wordsearch.live_solver_debug import fit_display, panel, solve_snapshot
+from ar_wordsearch.live_solver import LiveSolver, LiveSolverConfig
+from ar_wordsearch.live_solver_debug import (
+    compare_same_frame_pipelines,
+    fit_display,
+    panel,
+    solve_snapshot,
+)
+from ar_wordsearch.state_machine import SolverState
+from ar_wordsearch.temporal import TemporalConfig
 
 
 class TestLiveSolverDebug(unittest.TestCase):
+    def test_explicit_same_frame_comparison_reports_t3_and_live_geometry(self):
+        root = Path(__file__).resolve().parents[1]
+        frame = cv2.imread(str(root / "examples" / "example_1.png"))
+        original = frame.copy()
+        solver = LiveSolver(
+            root / "words.txt",
+            config=LiveSolverConfig(
+                sharpness_threshold=0.0,
+                temporal_config=TemporalConfig(sharpness_threshold=0.0),
+            ),
+        )
+        result = None
+        for frame_id in range(24):
+            result = solver.process_frame(
+                frame, frame_id=frame_id, timestamp=frame_id / 30,
+            )
+            if result.state is SolverState.TRACK:
+                break
+        self.assertEqual(result.state, SolverState.TRACK)
+
+        comparison = compare_same_frame_pipelines(
+            frame, root / "words.txt", solver, result.frame_id,
+        )
+
+        self.assertEqual(comparison["t3_status"], "success")
+        self.assertIsNotNone(comparison["t3_grid"])
+        self.assertIsNotNone(comparison["live_grid"])
+        self.assertEqual(comparison["t3_grid"]["rows"], comparison["live_grid"]["rows"])
+        self.assertEqual(comparison["t3_grid"]["cols"], comparison["live_grid"]["cols"])
+        self.assertIsNotNone(comparison["live_unmodified_matrix"])
+        self.assertIsNotNone(comparison["live_configured_lighting_matrix"])
+        self.assertGreater(comparison["diagnostic_elapsed_ms"], 0)
+        self.assertTrue(np.array_equal(frame, original))
+
     def test_snapshot_success_uses_original_pixels_and_existing_cli(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

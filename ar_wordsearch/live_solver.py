@@ -230,6 +230,7 @@ class LiveSolver:
         self._last_frame_id = -1
         self._last_timestamp: float | None = None
         self._puzzle_generation = 1
+        self._last_generation_transition: dict[str, Any] | None = None
         self._result_revision = 0
         self._result_revision_signature: tuple[Any, ...] | None = None
         self._start_session("initial")
@@ -263,12 +264,23 @@ class LiveSolver:
     def puzzle_generation(self) -> int:
         return self._puzzle_generation
 
+    def _advance_generation(self, trigger: str, old_shape: tuple[int, int] | None,
+                            new_shape: tuple[int, int] | None) -> None:
+        """Record detector row/column order before semantic rotation."""
+        self._puzzle_generation += 1
+        self._last_generation_transition = {
+            "trigger": trigger, "frame_id": self._last_frame_id,
+            "previous": self._puzzle_generation - 1, "current": self._puzzle_generation,
+            "old_shape": old_shape, "new_shape": new_shape,
+        }
+
     def reset(self) -> None:
         """Invalidate all puzzle results and return to SEARCH."""
+        old_shape = self._last_grid_shape
         self.state_machine.reset()
         self.cache.reset()
         self._start_session("manual_reset")
-        self._puzzle_generation += 1
+        self._advance_generation("manual_reset", old_shape, None)
         self._update_result_revision(False, None, None)
 
     def _start_session(self, reason: str) -> None:
@@ -507,11 +519,14 @@ class LiveSolver:
             prep = process_frame(
                 frame, filter_name="none", detect_max_width=640,
             )
-            corners = detect_grid(prep.downscaled, frame.shape)
+            tracked = self.tracker.board_corners_xy if self.state_machine.grid_trusted else None
+            corners = detect_grid(prep.downscaled, frame.shape, tracked=tracked,
+                                  tolerance=self.config.reanchor_corner_tolerance_px)
             if corners is None:
                 self._last_detection_error = "grid_not_found"
                 return None
-            provisional = warp_grid(frame, corners)
+            provisional = warp_grid(frame, corners, tracked=tracked,
+                                    material_change_px=self.config.reanchor_quality_reset_px)
             # Keep the first accepted cell pitch across reanchors.
             pitch = self._base_grid.cell_size if self._base_grid else None
             grid = rectify_square_cells(frame, provisional, cell_size=pitch)
@@ -584,7 +599,7 @@ class LiveSolver:
         if self.state in (SolverState.SEARCH, SolverState.LOST):
             if (self._last_grid_shape is not None
                     and self._last_grid_shape != detected_shape):
-                self._puzzle_generation += 1
+                self._advance_generation("reacquired_dimension_change", self._last_grid_shape, detected_shape)
                 self.cache.invalidate(CacheInvalidationReason.GRID_DIMENSIONS_CHANGED)
         self.state_machine.observe_detection(valid=True, geometrically_stable=stable)
         self._last_grid_shape = detected_shape
@@ -607,7 +622,7 @@ class LiveSolver:
         current_shape = (self._base_grid.rows, self._base_grid.cols)
         if shape != current_shape:
             self._lose_tracking(self._last_timestamp, CacheInvalidationReason.GRID_DIMENSIONS_CHANGED)
-            self._puzzle_generation += 1
+            self._advance_generation("scheduled_dimension_change", current_shape, shape)
             self.state_machine.observe_detection(valid=True, geometrically_stable=False)
             return False, "grid dimensions changed; entering reacquisition", 0.0
 
@@ -930,7 +945,7 @@ class LiveSolver:
     def _handle_confirmed_replacement(self) -> None:
         self.cache.invalidate(CacheInvalidationReason.PUZZLE_REPLACED)
         self._clear_recognition("puzzle_replaced")
-        self._puzzle_generation += 1
+        self._advance_generation("confirmed_replacement", self._last_grid_shape, self._last_grid_shape)
         self._replacement_confirmed_latched = True
         self.state_machine.confirm_puzzle_replacement()
 
@@ -1160,6 +1175,9 @@ class LiveSolver:
             **self.cache.metrics_snapshot(),
             "voting_window_observations": self.voter.accepted_observations,
             "puzzle_generation": self._puzzle_generation,
+            "last_generation_transition": (
+                self._last_generation_transition.copy() if self._last_generation_transition else None
+            ),
             "tracking_valid": self.tracker.tracking_valid,
             "last_reanchor_frame_id": self._last_reanchor_frame_id,
             "last_reanchor_accepted": self._last_reanchor_accepted,

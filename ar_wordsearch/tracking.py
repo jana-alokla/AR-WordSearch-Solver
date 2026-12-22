@@ -346,9 +346,13 @@ class PlanarGridTracker:
         if tracked_count < self.config.min_tracked_points:
             return self._failure(TrackingFailureReason.INSUFFICIENT_TRACKED_POINTS, **common_metrics)
 
+        # RANSAC samples by index. Give identical matches a stable (x, y)
+        # order even when feature extraction returns equally strong points in
+        # a different order. Keep the tracker's feature order unchanged.
+        order = np.lexsort((previous_valid[:, 1], previous_valid[:, 0]))
         try:
             motion, raw_inlier_mask = cv2.findHomography(
-                previous_valid, current_valid, cv2.RANSAC,
+                previous_valid[order], current_valid[order], cv2.RANSAC,
                 self.config.ransac_reprojection_threshold_px,
                 maxIters=self.config.ransac_max_iterations,
                 confidence=self.config.ransac_confidence,
@@ -366,6 +370,7 @@ class PlanarGridTracker:
             return self._failure(TrackingFailureReason.HOMOGRAPHY_ESTIMATION_FAILED, **common_metrics)
         if len(inlier_mask) != tracked_count:
             return self._failure(TrackingFailureReason.HOMOGRAPHY_ESTIMATION_FAILED, **common_metrics)
+        inlier_mask[order] = inlier_mask.copy()
         inlier_count = int(inlier_mask.sum())
         inlier_ratio = inlier_count / tracked_count
         common_metrics.update(inlier_count=inlier_count, inlier_ratio=inlier_ratio)

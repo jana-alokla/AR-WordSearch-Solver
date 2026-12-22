@@ -3,6 +3,9 @@
 .venv_cv/
 venv/
 
+# Local camera diagnostics (may contain personal data)
+/diagnostic_captures/
+
 # Python cache
 __pycache__/
 *.pyc

@@ -21,6 +21,7 @@ class HudConfig:
     smoothing: bool = False
     protection: bool = False
     show_hints: bool = False
+    readiness: str | None = None
 
 
 _WIDTH, _MARGIN = 368, 20
@@ -93,21 +94,38 @@ def _text(panel, text, x, y, color=_WHITE, scale=.48, *, right=False, limit=None
     cv2.putText(panel, text, (x, y), _FONT, scale, color, weight, cv2.LINE_AA)
 
 
+_REFERENCE_HINTS = {
+    "insufficient_motion_history": "B - hold still to build history",
+    "unstable_motion": "B - steady the board",
+    "blurry": "B - check focus and lighting",
+    "incomplete_visibility": "B - fit all four corners in view",
+    "invalid_geometry": "B - face the board to the camera",
+    "unresolved_orientation": "B - hold still for orientation",
+    "untrusted_results": "B - wait for trusted results",
+}
+
+
 def _draw_status(panel, raw, trusted, fps, config, reference, mask):
     message, color = _STATES[raw.state]
     if raw.replacement_suspected:
         message, color = "Checking for a new puzzle", _AMBER
     elif raw.replacement_confirmed and raw.state is SolverState.READ:
         message = "Reading a new puzzle"
+    elif config.readiness in _REFERENCE_HINTS:
+        message, color = _REFERENCE_HINTS[config.readiness], _AMBER
     elif raw.state is SolverState.TRACK and not trusted:
         message, color = "Waiting for trusted results", _AMBER
     elif raw.state is SolverState.READ and raw.status == "quality_rejected":
         message = "Hold still and check focus"
+    elif trusted and reference is False and (config.protection or config.readiness == "ready"):
+        message, color = "Uncover board and press B for AR", _AMBER
+    elif trusted and config.readiness == "ready":
+        message = "Uncover board - B to recapture"
     cv2.circle(panel, (26, 32), 6, color, -1, cv2.LINE_AA)
     _text(panel, raw.state.name, 45, 41, color, .86, weight=2)
     rate = f"{fps:.1f}" if fps is not None and math.isfinite(fps) and fps >= 0 else "--"
     _text(panel, rate + " FPS", _RIGHT, 39, _WHITE, .54, right=True, limit=145)
-    _text(panel, message, _MARGIN, 70, _GRAY, .52)
+    _text(panel, message, _MARGIN, 70, _GRAY, .52, limit=_RIGHT - _MARGIN)
 
     rows, cols = raw.canonical_rows, raw.canonical_cols
     grid = f"{rows} x {cols}" if raw.tracking_valid and rows and cols else "--"
@@ -170,7 +188,7 @@ def _draw_hints(panel, top):
         ("B", "Set reference"), ("S", "Smoothing"),
         ("O", "Protection"), ("M", "Mask view"),
         ("R", "Reset"), ("Q / Esc", "Exit"),
-        ("Space", "Pause / resume"),
+        ("Space", "Pause"), ("D", "Debug"),
     )):
         x, y = _MARGIN + (i % 2) * 178, top + 32 + (i // 2) * 29
         _text(panel, key, x, y, _BLUE, .46)

@@ -65,17 +65,20 @@ def transform_points(points: np.ndarray, matrix: np.ndarray) -> np.ndarray:
 
 
 def warp_grid(frame: np.ndarray, corners: np.ndarray, *, window: int = 5,
-              max_side: int = 2048) -> WarpResult:
+              max_side: int = 2048, tracked: np.ndarray | None = None,
+              material_change_px: float = 0.) -> WarpResult:
     """Rectify from full-frame data, preserving all four corner correspondences.
 
     Output aspect ratio is provisional, estimated from opposing edge lengths.
     T2.3 will determine rows/columns and perform the final square-cell warp.
+    With a live prediction, supply the cyclic order selected by detect_grid.
     """
     if frame is None or frame.dtype != np.uint8 or not (frame.ndim == 2 or (frame.ndim == 3 and frame.shape[2] == 3)):
         raise ValueError('Expected uint8 grayscale or BGR frame')
     if max_side < 8:
         raise ValueError('max_side must be at least 8')
-    q = order_corners(corners)
+    # A live detector may already have aligned the start corner to the tracker.
+    q = np.asarray(corners, dtype=np.float32) if tracked is not None else order_corners(corners)
     if not _valid_quad(q):
         raise ValueError('Invalid grid corners')
     h, w = frame.shape[:2]
@@ -83,6 +86,15 @@ def warp_grid(frame: np.ndarray, corners: np.ndarray, *, window: int = 5,
         raise ValueError('Grid corners outside frame')
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if frame.ndim == 3 else frame
     refined = refine_corners_subpixel(gray, q, window)
+    if tracked is not None:
+        # cornerSubPix can snap across a thick rim. Keep the measured coarse
+        # corner if refinement alone would turn a small correction into a jump.
+        coarse_error = np.linalg.norm(q - tracked, axis=1)
+        refined_error = np.linalg.norm(refined - tracked, axis=1)
+        jumped = (coarse_error <= material_change_px) & (refined_error > material_change_px)
+        refined[jumped] = q[jumped]
+        if not _valid_quad(refined):
+            refined = q.copy()
     tl, tr, br, bl = refined
     width = max(np.linalg.norm(tr-tl), np.linalg.norm(br-bl))
     height = max(np.linalg.norm(bl-tl), np.linalg.norm(br-tr))

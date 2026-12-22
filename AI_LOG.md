@@ -66,3 +66,38 @@ Keep adding an entry for each future task T2–T5. The university requires that 
 - Codex consolidated solver resets and scheduling, published rotated geometry directly, shared optical-flow checks and replacement evidence, and passed committed readings directly to the cache. The eight runtime modules fell from 5,470 to 4,174 lines. Lighting and calibration stayed unchanged.
 - All 281 tests passed, including a new rotated tracking test. Comparisons against the post-R1 backup matched 117 frames and all four orientations on a rectangular geometry fixture. A separate 25-frame headless run matched the 96 CSV columns, non-timing values, stage keys and summary structure.
 - Historical camera measurements predate these changes. Camera performance and physical puzzle replacement remain unverified after the redesign.
+
+## FI.1 - Final application integration
+
+- Codex integrated VideoSource, LiveSolver and the five T5 display modules in the package entry point. The original T1 CLI remains available as ar_wordsearch.preprocessing_preview. Updated README usage and HUD controls.
+- Smoothing and protection start enabled. The application uses the handoff sharpness setting of 100. B captures a clear raw reference. Missing masks suppress protected paths. The combined viewport is mirrored before the HUD.
+- Added seven headless application tests. An existing HUD bounds test caught overlapping key hints. Shortening the pause label fixed it. The final unittest discovery run passed 375/375 in 49.806 seconds.
+- A 40-frame run on examples/example_2.jpg with simulated keys and window calls reached trusted TRACK with eight paths. The mask status went from no_reference to clear after B. Physical camera behavior, GUI operation and real-time performance remain unverified.
+
+## FI.2 - Diagnostic instrumentation and reference feedback
+
+- Codex shared the read-only reference assessment with capture and update. The boolean capture API and existing invalidation gates remain in place. The normal HUD gives readiness guidance. Debug reports quality, last material reanchor, last B outcome, reference loss and the latest generation transition with raw dimensions.
+- Instrumented all four generation changes at their original decision points. Chose a 120-interval rolling median, omitted pause gaps and retained instantaneous FPS in debug. Optional --profile reports bounded per-stage medians on exit. The first decoded frame supplies the actual input resolution.
+- Rejected automatic or delayed B capture, retaining invalid references, changing thresholds or cadence, geometry corrections and performance optimizations for this phase. Missing masks still suppress protected overlays.
+- Added 14 tests. Targeted tests passed 87/87 in 41.779 seconds. Full discovery passed 389/389 in 61.250 seconds. Two characterization fixtures explicitly reproduced unresolved defects with 27,080 false pixels on an uncovered 3-degree rotation and a scheduled generation change at 57 degrees on the same rectangular puzzle.
+- A simulated 1280x720 application run reported successful B capture, insufficient motion history on recapture and manual reset with generation 1 to 2. Physical camera resolution, GUI operation and live performance remain unverified. See docs/FI_2_DIAGNOSTICS.md.
+
+## FI.3 - Geometric stabilization
+
+- Codex aligned eligible scheduled detections to current LK corners by cyclic order and maximum displacement. The provisional warp keeps that order and rejects individual subpixel jumps across the rim when coarse measurements already agree. Search, recovery, replacement logic, thresholds, occlusion and reference handling are unchanged. Always preferring the outer contour was rejected after it lost a word.
+- Sorted matched points before RANSAC and restored the original mask order. Reordering 52 observations reproduced the historical 5.228 px error. The same 32 permutations now give 1.755 px under the unchanged 3.5 px limit. A different texture stress set had a higher worst error, documented in docs/FI_3_GEOMETRY.md.
+- The uncovered 3-degree replay fell from 27,080 false foreground pixels to zero. Mean projected false area over 30 rotation frames fell from 5.040% to 0.367%. Four generated boards retained trust on 120/120 frames versus 84/120. All native example matrices and word statuses were unchanged. The example's 95th percentile processing latency increased.
+- Updated the FI.2 defect fixtures to require clean registration and continuous identity. Added independent material correction, nested contour, point permutation and moving board coverage. Targeted tests passed 112/112 in 65.902 seconds. Full discovery passed 393/393 in 69.944 seconds. No camera or unseen evaluation set was tested.
+
+## FI.4 - Occlusion robustness
+
+- Codex confirmed shared raw capture and comparison geometry and reproduced intermittent masks after manual enrollment. Added bounded, spatially supported LK/RANSAC alignment inside the detector. Comparison and mask projection use the same local map. There is no solver feedback, reference adaptation, threshold relaxation or lifecycle change.
+- A thin pen crossing print lost strong residuals during opening. Restored nearby sharp boundary evidence only. Rejected blanket interpolation expansion and diffuse evidence recovery because of lower precision and added blur artifacts.
+- Padded rotation false masks fell from 18/30 to 0/30. Generated perturbed pen recall rose from 97.256% to 98.800% and leakage fell from 3.536% to 0.027%. Exact-view pen precision fell slightly. Severe blur and local shadows remain unresolved. Detector latency increased on the generated workload.
+- Added seven tests. Targeted tests passed 50/50 in 25.454 seconds and full discovery passed 400/400 in 72.126 seconds. Native example matrices and word statuses were unchanged. No physical-camera validation performed. See docs/FI_4_OCCLUSION.md for measurements, limits and a geometry follow-up.
+
+## FI.4.1 - Real-world occlusion diagnostics
+
+- Codex added opt-in --diagnostic-capture and C for a single local comparison bundle. The live detector exposes the actual reference, processing stages, registration decisions, timing and masks. The composite is saved before debug markings. The output directory is Git-ignored.
+- Reused FI.4 enrollment and comparison functions for offline replay. Rejected continuous recording, reprocessing on keypress, replay from the saved fitted transform, and any threshold or policy adjustment. The operator's frames 19784 and 22858 motivate evidence collection but do not establish the cause.
+- Seven new tests include separate-process replay of a rotated solver example with zero differing mask pixels and detection of a deliberate one-pixel discrepancy. Targeted tests passed 54/54 in 20.583 seconds. Full discovery passed 407/407 in 107.950 seconds. No physical-camera validation performed. See docs/FI_4_1_OCCLUSION_DIAGNOSTICS.md.

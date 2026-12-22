@@ -119,12 +119,32 @@ def rank_candidates(gray: np.ndarray) -> list[GridCandidate]:
 
 
 def detect_grid(downscaled: np.ndarray, full_shape: tuple[int, ...],
-                min_score: float = .78) -> np.ndarray | None:
-    """Return four coarse corners in original frame coordinates, or None."""
+                min_score: float = .78, *, tracked: np.ndarray | None = None,
+                tolerance: float = 0.) -> np.ndarray | None:
+    """Return full-frame corners, retaining LK order for an in-range match.
+
+    With no match keep the normal score winner for independent detection.
+    """
     candidates = rank_candidates(downscaled)
     if not candidates or candidates[0].score < min_score:
         return None
     h, w = full_shape[:2]
     small_h, small_w = downscaled.shape
     scale = np.float32([w / small_w, h / small_h])
-    return candidates[0].corners * scale
+    best = candidates[0].corners * scale
+    if tracked is None:
+        return best
+
+    # A border can yield nested contours. Compare only plausible grid layouts
+    # against this frame's LK prediction, preserving winding and corner identity.
+    distance = np.inf
+    for candidate in candidates:
+        if candidate.score < min_score:
+            break
+        corners = candidate.corners * scale
+        for start in range(4):
+            ordered = np.roll(corners, -start, axis=0)
+            error = np.linalg.norm(ordered - tracked, axis=1).max()
+            if error <= tolerance and error < distance:
+                best, distance = ordered, error
+    return best

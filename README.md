@@ -1,6 +1,6 @@
-# AR Word Search Solver — T1–T4.7.4
+# AR Word Search Solver
 
-The project implements T1 preprocessing and capture, T2 grid geometry, T3 still-image solving with letter recognition, orientation selection, and exact and tolerant word search, and the T4.7.4 streaming solver. The final AR renderer and package-entry-point integration remain planned for T5.
+The application uses classical computer vision to track a printed puzzle, recognize its letters and project word paths onto the live image.
 
 ## 1. Install
 
@@ -32,17 +32,46 @@ Check installation:
 python -c "import cv2, numpy; print('OpenCV', cv2.__version__, 'NumPy', numpy.__version__)"
 ```
 
-## 2. Run T1
+## 2. Run the AR solver
+
+```powershell
+python -m ar_wordsearch --source 0 --words words.txt
+python -m ar_wordsearch --source 0 --words words.txt --width 1280 --height 720 --mirror --debug
+python -m ar_wordsearch --source examples/example_1.png --words words.txt
+```
+
+Use a camera index, video file, still image or image directory. The defaults request camera 0 at 1280×720 and read `words.txt`. Check the first frame size printed at startup. Hold the full grid steady until the HUD reports trusted results. **Uncover the entire board and press B** to enable drawing with protection on. Wait for Reference Ready. If capture fails, check focus and framing, then retry. Only the operator can verify the board is clear.
+
+| Key | Action |
+| --- | --- |
+| Q / Esc | Quit |
+| R | Clear solver and display history, including the reference. Keep selected modes. |
+| B | Capture or replace the reference from the displayed original frame |
+| S | Toggle display smoothing (initially on) |
+| O | Toggle protection (initially on). Off allows drawing over foreground objects. |
+| M | Highlight detected foreground in magenta |
+| D | Toggle frame, quality, reference, generation, reanchor and instantaneous FPS diagnostics |
+| Space | Pause. Press Space again to resume, or use another control to act and resume. |
+
+Protection hides all paths whenever the detector cannot supply a mask. Tracking loss, untrusted results or a changed puzzle invalidate the reference. Press B again once trusted. A rejected recognition sample can retain trusted paths and a valid reference. Mirroring flips the completed camera view and leaves the HUD readable.
+
+- `--blur-threshold` sets the board sharpness gate (100 initially, calibrate for your camera).
+- `--display-width` caps the final window image width (1280 by default, height capped at 760). Use 0 for native size.
+- `--image-hold-sec` sets directory dwell time (2 seconds). Stills repeat and directories cycle. Use `--max-frames N` to bound a `--no-gui` run. Headless runs have no keyboard reference capture.
+- The HUD shows median FPS over the last 120 complete loop intervals. Pauses are excluded. Still images do not establish camera performance.
+- Add `--profile` to print per-stage medians on exit. See [FI.2 diagnostics](docs/FI_2_DIAGNOSTICS.md) for the camera procedure, reference messages and known rotation defects.
+
+### Original T1 preprocessing preview
 
 ```bash
-python -m ar_wordsearch --source examples/example_1.png --words words.txt
-python -m ar_wordsearch --source examples/example_2.jpg --words words.txt
-python -m ar_wordsearch --source 0 --words words.txt
+python -m ar_wordsearch.preprocessing_preview --source examples/example_1.png --words words.txt
+python -m ar_wordsearch.preprocessing_preview --source examples/example_2.jpg --words words.txt
+python -m ar_wordsearch.preprocessing_preview --source 0 --words words.txt
 ```
 
 For a live camera, the application requests 1280x720 by default. Verify the actual capture resolution on your machine; the camera driver may return a different size.
 
-### Keyboard controls
+#### Preview controls
 
 - **Q / Esc:** quit
 - **Space:** pause/resume
@@ -56,7 +85,7 @@ For a live camera, the application requests 1280x720 by default. Verify the actu
 Start with CLAHE enabled:
 
 ```bash
-python -m ar_wordsearch --source 0 --clahe --words words.txt
+python -m ar_wordsearch.preprocessing_preview --source 0 --clahe --words words.txt
 ```
 
 ## 3. CLAHE — uneven illumination
@@ -66,7 +95,7 @@ CLAHE (Contrast Limited Adaptive Histogram Equalization) improves local contrast
 Recommended experiment:
 
 ```bash
-python -m ar_wordsearch --source examples/example_2.jpg --clahe
+python -m ar_wordsearch.preprocessing_preview --source examples/example_2.jpg --clahe
 ```
 
 Compare the output with CLAHE off. Press **C** to toggle it without restarting. CLAHE can also amplify noise, so compare both the binary images and T3 letter-recognition accuracy.
@@ -76,7 +105,7 @@ Compare the output with CLAHE off. Press **C** to toggle it without restarting. 
 The program calculates the **variance of the Laplacian** on the original grayscale frame. Lower values often indicate weaker edges and possible blur. The default warning threshold is 100, but it is only a starting value: calibrate it for the camera, resolution, distance, focus, and (in T2/T4) preferably the rectified grid region.
 
 ```bash
-python -m ar_wordsearch --source 0 --blur-threshold 100
+python -m ar_wordsearch.preprocessing_preview --source 0 --blur-threshold 100
 ```
 
 The HUD reports `Blur score` and `SHARP` / `BLUR`. This is a heuristic warning, not a deblurring algorithm and not a universal blur classifier. In T4, a BLUR frame should not be used to make a new letter decision; wait for a sharper/stable frame and use temporal voting.
@@ -137,7 +166,7 @@ The diagnostic command saves `overlay.png` and `solver_result.json`. See the [T3
 
 ## 10. T4 live solver, benchmarks, and handoff
 
-The streaming solver is intentionally separate from the package entry point and T5 renderer. It processes each frame through `LiveSolver`, tracks with Lucas–Kanade/RANSAC, gates recognition on board stability and sharpness, votes over five eligible observations, and caches canonical word-search paths. It does not save camera images or videos.
+The AR application and the separate T4 diagnostic share the streaming solver. It processes each frame through `LiveSolver`, tracks with Lucas–Kanade/RANSAC, gates recognition on board stability and sharpness, votes over five eligible observations, and caches canonical word-search paths. It does not save camera images or videos.
 
 Replacement checks compare per-cell fingerprints with a two-pixel search in normalized fingerprint space and compare fresh eligible letter readings against the fixed trusted consensus matrix. Appearance changes alone cannot confirm a replacement: widespread, high-confidence letter changes must also persist across distinct observations. Unknown, low-confidence, stale, and reused observations do not count as changed letters. Replacement behavior has been tested synthetically only; a second physical puzzle was unavailable.
 

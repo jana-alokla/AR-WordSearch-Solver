@@ -1,0 +1,53 @@
+{
+  "frame_id": 3436,
+  "state": "TRACK",
+  "image_size_wh": [
+    1280,
+    720
+  ],
+  "puzzle_generation": 1,
+  "results_trusted": true,
+  "words": {
+    "CAMERA": "exact",
+    "PIXEL": "exact",
+    "KERNEL": "exact",
+    "FILTER": "exact",
+    "CORNER": "not_found",
+    "VISION": "exact",
+    "MATRIX": "exact",
+    "EDGE": "not_found",
+    "ROBOT": "not_found"
+  },
+  "stage_timings_ms": {
+    "tracking_ms": 5.744800087995827,
+    "full_detection_ms": 0.0,
+    "reanchor_ms": 0.0,
+    "warp_ms": 0.6013000383973122,
+    "quality_gate_ms": 2.0047000143676996,
+    "orientation_ms": 0.0,
+    "recognition_ms": 0.0,
+    "voting_ms": 0.0,
+    "search_ms": 0.0,
+    "replacement_ms": 0.0,
+    "total_ms": 8.42730002477765
+  },
+  "occlusion": "clear",
+  "display_corners_xy": [
+    [
+      445.15600585937506,
+      626.96533203125
+    ],
+    [
+      498.70446812464985,
+      194.49470548409187
+    ],
+    [
+      942.0827621437371,
+      169.4666133736045
+    ],
+    [
+      934.2058150990341,
+      680.9032014472791
+    ]
+  ]
+}

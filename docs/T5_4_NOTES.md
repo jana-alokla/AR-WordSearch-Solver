@@ -21,8 +21,10 @@ and the [display pose](T5_3_NOTES.md) out of both detector calls.
   current camera-space mask. It never learns from incoming objects.
 - `reference_available` reports whether a reference is stored. `reset()`
   forgets it. Reset when switching streams. The detector stores one Y
-  image, one edge map and two three-channel bounds at up to 384 × 384,
-  at most 1,179,648 pixel bytes. It stores no camera frames or projected masks.
+  image, its local-contrast image, one edge map and two three-channel bounds
+  at up to 384 × 384, at most 1,327,104 pixel bytes. It also stores up to
+  220 float32 feature locations and their surrounding paper levels
+  (2,640 bytes). It stores no camera frames or projected masks.
 - `apply_occlusion(frame, ar_display, mask)` returns a fresh BGR image.
   Pass the unmirrored [T5.2 output](T5_2_NOTES.md). A missing mask returns
   a clean camera copy. A zero mask preserves AR. Mirror only the final
@@ -62,7 +64,10 @@ preserve it. The detector never writes to the overlay cache or solver.
 3. Convert to OpenCV 8-bit YCrCb. Subtract the median visible current-minus-
    reference Y difference from current Y with saturation only if its
    magnitude is at most 40. Larger offsets can indicate a major foreground
-   change. The stored reference stays fixed.
+   change. Estimate registration from the original rectified luminance,
+   which retains the highlight levels used for texture normalization.
+   Apply the global exposure offset to the sampled paper levels before
+   calculating local residual offsets. The stored reference stays fixed.
 4. For each channel measure distance outside its reference 3 × 3 local
    minimum-to-maximum interval. This allows one comparison pixel of
    displacement near print. Flag Y residual above 48 or either chroma
@@ -87,6 +92,10 @@ preserve it. The detector never writes to the overlay cache or solver.
 7. Open with a 3 × 3 cross to remove small edge fragments. Close with a
    9 × 9 square to bridge gaps over dark print, then dilate once with
    the cross for boundary coverage. This can hide some adjacent stroke.
+   Remove isolated components that span less than one cell width and have
+   an area below 0.6 times the squared enrollment radius, unless at least
+   three pixels show a strong chroma change or new darkness away from
+   printed edges.
 8. Warp the binary mask back with nearest-neighbor sampling and the same
    raw map. A zero top and left border with the coordinate offset corrected
    protects against OpenCV sampling the origin at projective infinity.
@@ -105,6 +114,124 @@ painting foreground pixels. The tilted board spans 310,211 camera pixels.
 Coverage divides true foreground by board area. Precision and recall
 divide intersection by predicted and true area respectively. IoU divides
 intersection by union. Scores use the entire camera mask including spill.
+
+### Registration correction for moving and mildly curved paper
+
+The original appearance comparison can mistake displaced printed letters
+for foreground and cut holes into otherwise valid AR strokes. The
+detector stores up to 220 Shi–Tomasi points from the clear reference
+and tracks them with Lucas–Kanade optical flow. Subtract a 21 × 21
+local mean from both luminance images. In bright neighborhoods, interpolate
+from the centered luminance to contrast-normalized detail as the local
+maximum rises from 220 to 246. Limit the amplification in flat regions with
+a minimum denominator of 32 levels. This normalization applies to feature
+matching. Keep only the successful forward/backward
+matches with a round-trip error below 0.7 comparison pixels, patch
+error below 22, and displacement at most 18 comparison pixels or 1.15
+times the enrollment radius, whichever is smaller. Require 12 reliable
+matches. Skip the correction when fewer than six matches indicate motion
+above 0.75 pixels and fewer than six indicate a luminance change of at
+least 12 levels.
+
+Fit a current-to-reference homography with RANSAC and a 1.3 pixel
+threshold. If fewer than half the matches agree, the fit is invalid,
+or its projected corner displacement exceeds 1.5 times the allowed
+displacement, use the median translation. On a 12 × 16 control grid,
+replace the global displacement with a local median from the nearest
+eight matches where at least six are within 55 comparison pixels and
+the median spread is below 5.5 pixels. Require agreement with the
+global estimate within one maximum displacement and cap the
+final displacement magnitude. At the same matches, compare the brightest
+paper level in an 11 × 11 neighborhood. Interpolate the median local
+difference when nearby levels agree within 14 levels of median absolute
+deviation and the median correction is at most 85 levels in magnitude.
+Use that correction in the luminance comparison and exclude samples
+outside the aligned reference. The correction is local to the occlusion
+comparison.
+
+The following comparisons ran before and after the first registration change
+on the same deterministic scene and truth masks. The percentage is the
+area falsely masked on a clear board divided by the true board area.
+
+| Clear-board condition | Before | After |
+|---|---:|---:|
+| Camera-space pose offset (4, −4) px | 12.434% | 0% |
+| Camera-space pose offset (8, −8) px | 54.970% | 0% |
+| One corner offset (12, −12) px | 26.507% | 0% |
+| Smooth local print displacement, amplitude 6 canonical px | 7.201% | 0% |
+| Smooth local print displacement, amplitude 9 canonical px | 21.246% | 0.078% |
+| Smooth local print displacement, amplitude 12 canonical px | 28.780% | 1.043% |
+
+With an (8, −8) px pose offset, weak-object mask IoU increased from 0.046
+to 0.912 and dark-pen IoU from 0.040 to 0.816. With local print displacement
+of 9 canonical px, the weak-object and pen IoUs were 0.895 and 0.768,
+respectively. The original occlusion tests pass alongside the three new
+registration regression tests. Strong deformation can still exceed the
+bounded alignment range, and the final geometric overlay remains dependent
+on T4's planar board model.
+
+An additional headless check fitted each repository example image inside
+a 1280 × 720 frame, enrolled after the real LiveSolver trusted its eight
+word paths, and deliberately shifted the supplied display geometry by
+(4, −4) and (8, −8) camera pixels. In example 1, the masked fractions
+of visible stroke pixels went from 34.69% and 45.49% to 0%. In example 2
+they went from 50.51% and 66.72% to 0%. Both revised masks reported
+`clear`. These are controlled example-image and synthetic tests.
+
+All 90 focused T5 tests passed. Full discovery ran 371 tests with
+370 passes and the same pre-T5 tracking failure documented below.
+
+### Combined deformation and uneven illumination
+
+The local-contrast flow and paper-level correction were evaluated with a
+smooth brightness gradient applied before projecting the deformed test
+page. A gradient of 65 levels darkens the brightest paper pixels by up to
+65 gray levels. The original registration correction served as the
+baseline in this comparison.
+
+| Clear-board condition | First registration | With illumination correction |
+|---|---:|---:|
+| 9 canonical px of local displacement and a 65-level gradient | 28.09% | 0.035% |
+| 15 canonical px of local displacement and a 40-level gradient | 17.82% | 0.47% |
+| 20 canonical px of local displacement and a 40-level gradient | Excessive change | 4.46% |
+
+At 9 canonical pixels and a 65-level gradient, recall was 99.3% on
+the weak rectangle, 99.8% on the rounded strip, and 90.0% on the
+dark pen. IoU was 0.896, 0.794 and 0.772, respectively. All 90 T5 tests
+passed, including the combined deformation and illumination case.
+Severe shading or bends can still produce false masks. These figures
+come from controlled synthetic scenes.
+
+### Local reflection
+
+A smooth white reflection was blended into the deformed page before
+projection. At 9 canonical pixels of local displacement and 70% peak
+reflection opacity, false masking fell from 4.479% to 0.280%. The dark
+pen, pale ellipse, and rounded strip retained 93.0%, 99.6%, and 99.8%
+recall. The respective IoUs were 0.684, 0.953, and 0.880. At 15 canonical
+pixels of local displacement, false masking fell from 7.763% to 0.764%.
+The synthetic regression checks both the uncovered grid and the three
+objects. Saturated reflections that erase printed detail can still
+prevent reliable matching.
+
+The connected-component filter reduced the remaining 0.280% false mask
+to 0% in the 9-pixel reflection case. The composite preserved every stroke
+pixel in the uncovered frame. An additional test preserved the full
+ground-truth coverage of a short dark pen and a compact colored mark.
+Very small neutral objects with weak differences near printed ink are
+still difficult to distinguish from registration residuals.
+
+### Strong illumination across the page
+
+On the deformed page with nine canonical pixels of displacement, a
+uniform white blend at 70% opacity reduced the print contrast across the
+frame. Using the original luminance for highlight-aware registration
+reduced false masking from 19.063% to 0.678%. The dark pen retained
+95.4% recall. At 85% white blend, false masking fell from 26.059%
+to 1.231%. All 93 focused T5 tests passed. The experiment retains some
+print contrast. If a lamp washes out the letters completely, move it
+to the side or soften the light, then capture a new clear reference
+after the exposure settles.
 
 ### Before and after adding missing-edge evidence
 

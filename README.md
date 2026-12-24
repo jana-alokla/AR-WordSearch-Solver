@@ -1,6 +1,7 @@
-# AR Word Search Solver — T1–T4.7.4
+# AR Word Search Solver — T1–T5
 
-The project implements T1 preprocessing and capture, T2 grid geometry, T3 still-image solving with letter recognition, orientation selection, and exact and tolerant word search, and the T4.7.4 streaming solver. The final AR renderer and package-entry-point integration remain planned for T5.
+The application detects, reads, and tracks a word-search board, then projects
+colored solutions onto the camera view with smoothing and occlusion protection.
 
 ## 1. Install
 
@@ -32,12 +33,79 @@ Check installation:
 python -c "import cv2, numpy; print('OpenCV', cv2.__version__, 'NumPy', numpy.__version__)"
 ```
 
-## 2. Run T1
+## 2. Run the integrated application
 
 ```bash
-python -m ar_wordsearch --source examples/example_1.png --words words.txt
-python -m ar_wordsearch --source examples/example_2.jpg --words words.txt
-python -m ar_wordsearch --source 0 --words words.txt
+python -m ar_wordsearch --source 0
+```
+
+In the existing Windows project environment, use
+`.\.venv_cv\Scripts\python.exe -B -m ar_wordsearch --source 0`.
+The source can also be a video, an image, or a folder of images. Camera mode
+requests 1280 × 720 and prints the actual size. The starting sharpness
+threshold is 100, configurable with `--sharpness-threshold`.
+
+Show the full board and the printed uppercase word list just below it, as
+on the two example sheets. The app rectifies the list with the board pose,
+reads it using the T3 templates, and starts searching after two matching
+reads within the last four attempts. If the panel says "Show the full
+list in focus", frame the page with the last row of words visible. A
+portrait sheet can be turned sideways to fit more of it in a wide webcam
+view. The recognized list is printed in the terminal and displayed in the
+panel, including requested words that are absent from the grid. An explicit
+`--words words.txt` overrides the printed list for boards with no visible list.
+
+When the board reaches TRACK, hold it steady and uncovered and press **B**.
+The reference enables protected highlights. Recapture it after tracking is
+lost or the puzzle is reset or replaced. The panel displays tracking state,
+measured FPS, protection and reference status, and the requested words in file
+order. Exact/uncertain word colors match their strokes. In printed mode
+the app scans again after a reset, puzzle replacement, or loss of tracking.
+
+| Key | Action |
+|---|---|
+| B | Capture the clear-board reference |
+| S | Toggle display smoothing |
+| O | Toggle occlusion protection |
+| M | Toggle the red occlusion mask |
+| D | Toggle tracking and projection diagnostics |
+| P | Save the original, displayed image and JSON metadata with the recognized grid under `snapshots/` |
+| R | Reset the puzzle, reference, overlay cache, and smoothing history |
+| Space | Pause or resume |
+| Q / Esc | Exit |
+
+`--mirror` flips the camera viewport while keeping the panel readable.
+`--debug` starts with geometry diagnostics. `--no-occlusion` starts with the
+protection toggle off, for example when running a video without a saved
+reference.
+
+### Measure performance and projection
+
+```bash
+python -m ar_wordsearch --source 0 --metrics experiments/t5_camera.json
+```
+
+Press B after the board is trusted, then capture a representative motion
+sequence and exit with Q or Esc. The JSON reports actual resolution, median
+active-loop FPS, and median FPS over protected frames. FPS includes frame
+reading, solving, drawing, and the display calls. Pause time and manual key
+actions are excluded. Compare the protected measurement on live 1280 × 720
+input with the 15 FPS requirement.
+
+For corner reprojection error, add `--corner-truth corners.json` alongside
+`--metrics`. Each JSON key is a zero-based processed frame ID and its value
+is four known camera-image `[x, y]` points in clockwise order from the
+top-left of the canonical board. The order follows the printed puzzle's
+orientation even when the image is rotated. Use original unmirrored pixels.
+The summary reports the number of frames with valid projection and truth,
+and median and maximum errors in pixels. The LK/RANSAC fit shown in debug
+mode is a separate tracking metric.
+
+### Run the standalone T1 preview
+
+```bash
+python -m ar_wordsearch.preprocess_preview --source examples/example_1.png
+python -m ar_wordsearch.preprocess_preview --source 0
 ```
 
 For a live camera, the application requests 1280x720 by default. Verify the actual capture resolution on your machine; the camera driver may return a different size.
@@ -56,7 +124,7 @@ For a live camera, the application requests 1280x720 by default. Verify the actu
 Start with CLAHE enabled:
 
 ```bash
-python -m ar_wordsearch --source 0 --clahe --words words.txt
+python -m ar_wordsearch.preprocess_preview --source 0 --clahe
 ```
 
 ## 3. CLAHE — uneven illumination
@@ -66,7 +134,7 @@ CLAHE (Contrast Limited Adaptive Histogram Equalization) improves local contrast
 Recommended experiment:
 
 ```bash
-python -m ar_wordsearch --source examples/example_2.jpg --clahe
+python -m ar_wordsearch.preprocess_preview --source examples/example_2.jpg --clahe
 ```
 
 Compare the output with CLAHE off. Press **C** to toggle it without restarting. CLAHE can also amplify noise, so compare both the binary images and T3 letter-recognition accuracy.
@@ -76,7 +144,7 @@ Compare the output with CLAHE off. Press **C** to toggle it without restarting. 
 The program calculates the **variance of the Laplacian** on the original grayscale frame. Lower values often indicate weaker edges and possible blur. The default warning threshold is 100, but it is only a starting value: calibrate it for the camera, resolution, distance, focus, and (in T2/T4) preferably the rectified grid region.
 
 ```bash
-python -m ar_wordsearch --source 0 --blur-threshold 100
+python -m ar_wordsearch.preprocess_preview --source 0 --blur-threshold 100
 ```
 
 The HUD reports `Blur score` and `SHARP` / `BLUR`. This is a heuristic warning, not a deblurring algorithm and not a universal blur classifier. In T4, a BLUR frame should not be used to make a new letter decision; wait for a sharper/stable frame and use temporal voting.
@@ -105,7 +173,7 @@ python -m unittest discover -s tests -v
 Headless smoke test:
 
 ```bash
-python -m ar_wordsearch --source examples/example_1.png --no-gui --max-frames 1
+python -m ar_wordsearch --source examples/example_1.png --no-gui --no-occlusion --max-frames 24
 ```
 
 ## 7. T1 checklist
@@ -137,7 +205,7 @@ The diagnostic command saves `overlay.png` and `solver_result.json`. See the [T3
 
 ## 10. T4 live solver, benchmarks, and handoff
 
-The streaming solver is intentionally separate from the package entry point and T5 renderer. It processes each frame through `LiveSolver`, tracks with Lucas–Kanade/RANSAC, gates recognition on board stability and sharpness, votes over five eligible observations, and caches canonical word-search paths. It does not save camera images or videos.
+The T4 diagnostic provides detailed tracing for the same `LiveSolver` used by the integrated application. It tracks with Lucas–Kanade/RANSAC, gates recognition on board stability and sharpness, votes over five eligible observations, and caches canonical word-search paths. The diagnostic outputs metrics.
 
 Replacement checks compare per-cell fingerprints with a two-pixel search in normalized fingerprint space and compare fresh eligible letter readings against the fixed trusted consensus matrix. Appearance changes alone cannot confirm a replacement: widespread, high-confidence letter changes must also persist across distinct observations. Unknown, low-confidence, stale, and reused observations do not count as changed letters. Replacement behavior has been tested synthetically only; a second physical puzzle was unavailable.
 

@@ -20,7 +20,7 @@ display = render_hud(
 - Supply the normalized sequence from `load_words` or the solver constructed
   with it. An empty sequence is valid for display. Pass the original solver
   result even when projection used a smoothed copy.
-- All three frozen configuration flags default to false. Smoothing and
+- The frozen configuration flags default to false. Smoothing and
   protection report the caller's settings. They do not process the image.
   Apply any mirroring to the finished viewport before adding the HUD.
 - The keyword arguments `fps`, `reference_available` and `occlusion` default to
@@ -61,8 +61,8 @@ quality rejection alone leaves trusted results visible.
 
 | Search status | Label | Color |
 |---|---|---|
-| `exact` | Exact | Green |
-| `uncertain` | Uncertain | Amber |
+| `exact` | Exact | Stroke color with green status |
+| `uncertain` | Uncertain | Stroke color with amber status |
 | `not_found` | Not found | Muted red |
 | `ambiguous` | Ambiguous | Violet |
 | Untrusted, absent or unknown | Pending | Gray |
@@ -74,17 +74,19 @@ Rows use 26–33 px spacing. Long words receive an ellipsis and overflow
 reserves a row for the number of hidden words. There is no scrolling.
 Hints reserve the last 144 px when enabled.
 
-## Planned T5.6 keys
+## Application keys
 
-Enable hints when the application provides these bindings. T5.5 only draws
-the legend. The existing package entry point retains its own controls.
+The [integrated application](../README.md#2-run-the-integrated-application)
+enables these hints and handles the keys.
 
-| Key | Planned action |
+| Key | Action |
 |---|---|
 | B | Capture a clear, unobstructed board reference |
 | S | Toggle display smoothing |
 | O | Toggle occlusion protection |
 | M | Toggle mask diagnostics |
+| D | Toggle geometry diagnostics |
+| P | Save a snapshot |
 | R | Reset |
 | Space | Pause or resume |
 | Q / Esc | Exit |

@@ -99,7 +99,8 @@ def _validated_geometry(result: LiveFrameResult) -> tuple[int, int, int] | None:
     return rows, cols, size
 
 
-def _word_bgr(word: str) -> tuple[int, int, int]:
+def word_bgr(word: str) -> tuple[int, int, int]:
+    """Return the deterministic stroke color for a normalized word."""
     # Python's built-in string hash varies between processes.
     code = crc32(word.encode("ascii"))
     hue = (code >> 16) / 65536
@@ -129,7 +130,7 @@ def _draw_path(overlay: np.ndarray, path: CanonicalWordPath, size: int,
         cv2.line(mask, points[0], points[-1], alpha, thickness, cv2.LINE_AA, shift=1)
 
     coverage = cv2.merge([mask] * 4)
-    source = cv2.multiply(coverage, (*_word_bgr(path.word), 255), scale=1 / 255)
+    source = cv2.multiply(coverage, (*word_bgr(path.word), 255), scale=1 / 255)
     cv2.multiply(region, 255 - coverage, dst=region, scale=1 / 255)
     cv2.add(source, region, dst=region)
 
@@ -138,15 +139,18 @@ class CanonicalOverlayRenderer:
     """Keep one read-only premultiplied BGRA overlay per solver stream."""
 
     def __init__(self) -> None:
-        self._key: tuple | None = None
-        self._overlay: np.ndarray | None = None
+        self.reset()
+
+    def reset(self) -> None:
+        """Discard the cached canonical overlay."""
+        self._key = self._overlay = None
 
     def render(self, result: LiveFrameResult,
                config: OverlayConfig = OverlayConfig()) -> np.ndarray | None:
         """Return a shared uint8 overlay, or clear it and return None if unusable."""
         geometry = _validated_geometry(result)
         if geometry is None:
-            self._key = self._overlay = None
+            self.reset()
             return None
         if not isinstance(config, OverlayConfig):
             raise TypeError("config must be an OverlayConfig")

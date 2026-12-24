@@ -9,7 +9,7 @@ import numpy as np
 from ar_wordsearch.hud import HudConfig, render_hud
 from ar_wordsearch.live_solver import LiveSolver
 from ar_wordsearch.occlusion import BoardOcclusionDetector, OcclusionResult, apply_occlusion
-from ar_wordsearch.overlay import CanonicalOverlayRenderer
+from ar_wordsearch.overlay import CanonicalOverlayRenderer, word_bgr
 from ar_wordsearch.projection import project_and_composite
 from ar_wordsearch.result_cache import WordSearchResultCache
 from ar_wordsearch.state_machine import SolverState
@@ -118,6 +118,8 @@ class TestHud(unittest.TestCase):
         colors = {a[1]: a[5] for a in self.calls}
         for word, label in zip(WORDS, ["Exact"] * 6 + ["Ambiguous", "Uncertain", "Not found"]):
             self.assertEqual(self.labels[self.labels.index(word) + 1], label)
+            if label in ("Exact", "Uncertain"):
+                self.assertEqual(colors[word], word_bgr(word))
         b, g, r = colors["Exact"]
         self.assertGreater(g, max(b, r))
         b, g, r = colors["Uncertain"]

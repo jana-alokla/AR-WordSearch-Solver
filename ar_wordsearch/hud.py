@@ -10,6 +10,7 @@ import numpy as np
 
 from .live_solver import LiveFrameResult
 from .occlusion import OcclusionResult
+from .overlay import word_bgr
 from .projection import _validate_image
 from .state_machine import SolverState
 
@@ -21,6 +22,9 @@ class HudConfig:
     smoothing: bool = False
     protection: bool = False
     show_hints: bool = False
+    paused: bool = False
+    read_printed_words: bool = False
+    printed_words_hint: str = ""
 
 
 _WIDTH, _MARGIN = 368, 20
@@ -93,7 +97,7 @@ def _text(panel, text, x, y, color=_WHITE, scale=.48, *, right=False, limit=None
     cv2.putText(panel, text, (x, y), _FONT, scale, color, weight, cv2.LINE_AA)
 
 
-def _draw_status(panel, raw, trusted, fps, config, reference, mask):
+def _draw_status(panel, raw, trusted, fps, config, reference, mask, *, has_words):
     message, color = _STATES[raw.state]
     if raw.replacement_suspected:
         message, color = "Checking for a new puzzle", _AMBER
@@ -103,6 +107,12 @@ def _draw_status(panel, raw, trusted, fps, config, reference, mask):
         message, color = "Waiting for trusted results", _AMBER
     elif raw.state is SolverState.READ and raw.status == "quality_rejected":
         message = "Hold still and check focus"
+    elif trusted and config.protection and reference is False:
+        message = "Press B with the board uncovered"
+    if config.read_printed_words and not has_words:
+        message = config.printed_words_hint or "Fit the whole sheet in view"
+    if config.paused:
+        message = "Paused - Space to resume"
     cv2.circle(panel, (26, 32), 6, color, -1, cv2.LINE_AA)
     _text(panel, raw.state.name, 45, 41, color, .86, weight=2)
     rate = f"{fps:.1f}" if fps is not None and math.isfinite(fps) and fps >= 0 else "--"
@@ -130,13 +140,14 @@ def _draw_status(panel, raw, trusted, fps, config, reference, mask):
     cv2.line(panel, (_MARGIN, 215), (_RIGHT, 215), _RULE)
 
 
-def _draw_words(panel, words, results, bottom):
+def _draw_words(panel, words, results, path_words, bottom, *, read_printed_words):
     # Join by word, never by row position or by the presence of a drawable path.
     by_word = {item.word: item.status for item in results if item.status in _WORDS}
     statuses = [by_word.get(word, "pending") for word in words]
     _text(panel, f"Words ({len(words)})", _MARGIN, 249, _WHITE, .62, weight=2, limit=139)
     if not words:
-        _text(panel, "No words requested", _MARGIN, 285, _GRAY)
+        message = "Waiting for printed words" if read_printed_words else "No words requested"
+        _text(panel, message, _MARGIN, 285, _GRAY)
         return
     pending = statuses.count("pending")
     exact, uncertain = statuses.count("exact"), statuses.count("uncertain")
@@ -156,9 +167,11 @@ def _draw_words(panel, words, results, bottom):
     for i in range(visible):
         y = first + i * step
         label, color = _WORDS[statuses[i]]
-        cv2.circle(panel, (24, y - 6), 4, color, -1, cv2.LINE_AA)
-        tint = _GRAY if statuses[i] == "pending" else _WHITE
-        _text(panel, words[i], 41, y, tint, .54, limit=197)
+        word = words[i]
+        stroke_color = word_bgr(word) if word in path_words else None
+        cv2.circle(panel, (24, y - 6), 4, stroke_color or color, -1, cv2.LINE_AA)
+        tint = _GRAY if statuses[i] == "pending" else (stroke_color or _WHITE)
+        _text(panel, word, 41, y, tint, .54, limit=197)
         _text(panel, label, _RIGHT, y, color, right=True)
     if visible < len(words):
         _text(panel, f"+ {len(words) - visible} more words", _MARGIN, first + visible * step, _GRAY)
@@ -170,9 +183,10 @@ def _draw_hints(panel, top):
         ("B", "Set reference"), ("S", "Smoothing"),
         ("O", "Protection"), ("M", "Mask view"),
         ("R", "Reset"), ("Q / Esc", "Exit"),
-        ("Space", "Pause / resume"),
+        ("Space", "Pause/Resume"), ("D", "Debug"),
+        ("P", "Snapshot"),
     )):
-        x, y = _MARGIN + (i % 2) * 178, top + 32 + (i // 2) * 29
+        x, y = _MARGIN + (i % 2) * 178, top + 26 + (i // 2) * 25
         _text(panel, key, x, y, _BLUE, .46)
         _text(panel, action, x + (24 if len(key) == 1 else 67), y, _GRAY, .46)
 
@@ -197,9 +211,11 @@ def render_hud(
     panel = display[:, width:]
     trusted = _trusted(raw)
     mask = _mask_label(occlusion, (height, width), reference_available, trusted)
-    _draw_status(panel, raw, trusted, fps, config, reference_available, mask)
+    _draw_status(panel, raw, trusted, fps, config, reference_available, mask, has_words=bool(words))
     bottom = len(panel) - (144 if config.show_hints else 0)
-    _draw_words(panel, words, raw.search_results if trusted else (), bottom)
+    path_words = {path.word for path in raw.canonical_paths} if trusted else set()
+    _draw_words(panel, words, raw.search_results if trusted else (), path_words, bottom,
+                read_printed_words=config.read_printed_words)
     if config.show_hints:
         _draw_hints(panel, bottom)
     return display

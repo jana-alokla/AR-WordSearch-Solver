@@ -109,7 +109,7 @@ def word_bgr(word: str) -> tuple[int, int, int]:
 
 
 def _draw_path(overlay: np.ndarray, path: CanonicalWordPath, size: int,
-               config: OverlayConfig) -> None:
+               config: OverlayConfig, blocked: np.ndarray | None = None) -> None:
     """Rasterize one coverage mask, then apply premultiplied source-over."""
     thickness = max(1, round(size * config.relative_thickness))
     alpha = round(255 * config.opacity)
@@ -129,6 +129,9 @@ def _draw_path(overlay: np.ndarray, path: CanonicalWordPath, size: int,
         # Validated paths are straight. A single stroke avoids seams at joins.
         cv2.line(mask, points[0], points[-1], alpha, thickness, cv2.LINE_AA, shift=1)
 
+    if blocked is not None:
+        # Clip coverage at cell boundaries before painting any BGRA channels.
+        mask[blocked[y0:y0 + mask.shape[0], x0:x0 + mask.shape[1]]] = 0
     coverage = cv2.merge([mask] * 4)
     source = cv2.multiply(coverage, (*word_bgr(path.word), 255), scale=1 / 255)
     cv2.multiply(region, 255 - coverage, dst=region, scale=1 / 255)
@@ -136,7 +139,7 @@ def _draw_path(overlay: np.ndarray, path: CanonicalWordPath, size: int,
 
 
 class CanonicalOverlayRenderer:
-    """Keep one read-only premultiplied BGRA overlay per solver stream."""
+    """Draw the current visibility grid, caching only unmasked static requests."""
 
     def __init__(self) -> None:
         self.reset()
@@ -146,7 +149,7 @@ class CanonicalOverlayRenderer:
         self._key = self._overlay = None
 
     def render(self, result: LiveFrameResult,
-               config: OverlayConfig = OverlayConfig()) -> np.ndarray | None:
+               config: OverlayConfig = OverlayConfig(), *, protect: bool = True) -> np.ndarray | None:
         """Return a shared uint8 overlay, or clear it and return None if unusable."""
         geometry = _validated_geometry(result)
         if geometry is None:
@@ -154,13 +157,25 @@ class CanonicalOverlayRenderer:
             return None
         if not isinstance(config, OverlayConfig):
             raise TypeError("config must be an OverlayConfig")
+        cells = result.occluded_cells if protect else None
+        rows, cols, size = geometry
+        blocked = None
+        if cells is not None:
+            if (not isinstance(cells, np.ndarray) or cells.dtype != np.bool_
+                    or cells.shape != (rows, cols)):
+                raise ValueError("expected a boolean occlusion grid matching the board")
+            if cells.any():
+                blocked = cells.repeat(size, axis=0).repeat(size, axis=1)
         key = (result.puzzle_generation, result.result_revision, geometry,
                result.orientation_angle, result.canonical_paths, config)
-        if key != self._key:
-            rows, cols, size = geometry
-            overlay = np.zeros((rows * size, cols * size, 4), np.uint8)
-            for path in result.canonical_paths:
-                _draw_path(overlay, path, size, config)
-            overlay.setflags(write=False)
+        if cells is None and key == self._key:
+            return self._overlay
+
+        # Each protected frame starts transparent, even with an unchanged solution.
+        overlay = np.zeros((rows * size, cols * size, 4), np.uint8)
+        for path in result.canonical_paths:
+            _draw_path(overlay, path, size, config, blocked)
+        overlay.setflags(write=False)
+        if cells is None:
             self._key, self._overlay = key, overlay
-        return self._overlay
+        return overlay

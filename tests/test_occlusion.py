@@ -5,11 +5,11 @@ import unittest
 import cv2
 import numpy as np
 
-from ar_wordsearch.occlusion import BoardOcclusionDetector, OcclusionConfig, apply_occlusion
+from ar_wordsearch.occlusion import detect_occluded_cells
 from ar_wordsearch.overlay import CanonicalOverlayRenderer
 from ar_wordsearch.pose_smoothing import DisplayPoseSmoother
-from ar_wordsearch.projection import project_and_composite
-from ar_wordsearch.temporal import TemporalQualityGate
+from ar_wordsearch.projection import project_and_composite, project_occluded_cells
+from tests.test_overlay import frame_result, word_path
 from tests.test_pose_smoothing import SCENE, observation
 
 
@@ -67,12 +67,6 @@ def scene(result, kind="clean"):
     return frame, truth, board
 
 
-def scores(mask, truth):
-    overlap = cv2.countNonZero(cv2.bitwise_and(mask, truth))
-    predicted, actual = cv2.countNonZero(mask), cv2.countNonZero(truth)
-    return overlap / max(1, predicted), overlap / actual, overlap / (predicted + actual - overlap)
-
-
 def deform_print(xx, yy, amplitude):
     """Displace the printed letters while keeping the page corners fixed."""
     dx = amplitude * np.sin(np.pi * xx / 575) * np.sin(2 * np.pi * yy / 479)
@@ -81,345 +75,105 @@ def deform_print(xx, yy, amplitude):
                      borderMode=cv2.BORDER_REPLICATE)
 
 
+def measure(raw, kind):
+    frame, truth, _ = scene(raw, kind)
+    board = cv2.warpPerspective(frame, raw.frame_to_board_homography, (576, 480))
+    cells = detect_occluded_cells(board, 10, 12)
+    covered = cv2.warpPerspective(truth, raw.frame_to_board_homography, (576, 480))
+    fraction = covered.reshape(10, 48, 12, 48).mean((1, 3)) / 255
+    return frame, replace(raw, occluded_cells=cells), fraction
+
+
 class TestBoardOcclusion(unittest.TestCase):
-    def setUp(self):
-        self.detector = BoardOcclusionDetector()
-        self.raw = observation(0)
-        self.frame, _, _ = scene(self.raw)
-        self.assertTrue(self.detector.capture_reference(self.frame, self.raw))
+    def test_motion_streaks_do_not_cover_print_or_hide_real_pen(self):
+        blurred = cv2.blur(PAPER, (31, 1))
+        self.assertFalse(detect_occluded_cells(blurred, 10, 12).any())
+        cv2.line(blurred, (55, 120), (230, 120), (25, 25, 25), 9)
+        self.assertTrue(detect_occluded_cells(blurred, 10, 12)[2, 1:5].all())
 
-    def test_clean_mask_distinct_from_missing_reference(self):
-        result = self.detector.update(self.frame, self.raw)
-        self.assertEqual(result.status, "clear")
-        self.assertEqual(result.mask.dtype, np.uint8)
-        self.assertEqual(result.mask.shape, self.frame.shape[:2])
-        self.assertFalse(result.mask.any())
-        self.detector.reset()
-        result = self.detector.update(self.frame, self.raw)
-        self.assertEqual(result.status, "no_reference")
-        self.assertIsNone(result.mask)
+    def test_pen_touching_inset_border_only_hides_crossed_cells(self):
+        board = PAPER.copy()
+        cv2.line(board, (8, 8), (8, 472), (18, 18, 18), 4)
+        self.assertFalse(detect_occluded_cells(board, 10, 12).any())
+        cv2.line(board, (0, 120), (120, 125), (18, 18, 18), 10)
+        expected = np.zeros((10, 12), bool)
+        expected[2, :3] = True
+        np.testing.assert_array_equal(detect_occluded_cells(board, 10, 12), expected)
 
-    def test_colored_object_dark_pen_and_partial_coverage_under_perspective(self):
-        raw = observation(1, TILT)
-        for kind in ("color", "pen", "stroke", "large"):
-            with self.subTest(kind=kind):
-                frame, truth, _ = scene(raw, kind)
-                result = self.detector.update(frame, raw)
-                self.assertEqual(result.status, "foreground")
-                self.assertEqual(result.mask.dtype, np.uint8)
-                self.assertEqual(result.mask.shape, truth.shape)
-                np.testing.assert_array_equal(np.unique(result.mask), [0, 255])
-                precision, recall, iou = scores(result.mask, truth)
-                self.assertGreater(precision, .70)
-                self.assertGreater(recall, .85)
-                self.assertGreater(iou, .65)
+    def test_detects_stationary_objects_on_first_frame_at_different_poses(self):
+        for corners in (SCENE, TILT):
+            for kind in ("stroke", "weak", "rounded", "pen", "large", "color", "severe"):
+                with self.subTest(kind=kind, pose=corners[0]):
+                    _, raw, fraction = measure(observation(0, corners), kind)
+                    self.assertTrue(raw.occluded_cells[fraction > .10].all())
+                    self.assertFalse(raw.occluded_cells[fraction == 0].any())
+                    self.assertFalse(raw.occluded_cells.flags.writeable)
 
-    def test_weak_objects_hide_print_and_restore_the_word_crossing(self):
-        raw = observation(1, TILT)
-        layer = CanonicalOverlayRenderer().render(raw)
-        for kind in ("weak", "rounded", "pale"):
-            with self.subTest(kind=kind):
-                frame, truth, _ = scene(raw, kind)
-                result = self.detector.update(frame, raw)
-                self.assertEqual(result.status, "foreground")
-                precision, recall, iou = scores(result.mask, truth)
-                self.assertGreater(precision, .88)
-                self.assertGreater(recall, .95)
-                self.assertGreater(iou, .86)
-                if kind != "pale":
-                    ar = project_and_composite(frame, layer, raw)
-                    output = apply_occlusion(frame, ar, result.mask)
-                    crossing = (truth != 0) & np.any(ar != frame, axis=2)
-                    self.assertGreater(crossing.sum(), 1000)
-                    leaked = crossing & np.any(output != frame, axis=2)
-                    self.assertLess(leaked.sum(), .05 * crossing.sum())
+    def test_short_marks_and_paper_colored_object(self):
+        for kind in ("short_pen", "short_color", "pale"):
+            _, raw, fraction = measure(observation(1, TILT), kind)
+            self.assertTrue(raw.occluded_cells.any())
+            self.assertFalse(raw.occluded_cells[fraction == 0].any())
+            self.assertTrue(raw.occluded_cells[fraction > .85].all())
 
-    def test_weak_changes_without_missing_print_do_not_spread(self):
-        raw = observation(1, TILT)
-        shadow, _, board = scene(raw, "shadow")
-        for offset in (0, 1, 2):
-            with self.subTest(offset=offset):
-                shifted = observation(1 + offset, TILT + [offset, -offset])
-                mask = self.detector.update(shadow, shifted).mask
-                self.assertLess(cv2.countNonZero(mask), .005 * cv2.countNonZero(board))
-
-    def test_softened_print_does_not_trigger_widespread_growth(self):
-        raw = observation(1, TILT)
-        frame, _, board = scene(raw)
-        blurred = cv2.GaussianBlur(frame, (0, 0), 3.5)
-        mask = self.detector.update(blurred, raw).mask
-        self.assertLess(cv2.countNonZero(mask), .005 * cv2.countNonZero(board))
-
-    def test_weak_change_far_from_missing_edges_is_ignored(self):
-        raw = observation(1, TILT)
-        frame, truth, _ = scene(raw, "weak")
-        # A separate shadow still contains the original printed edges.
-        frame[:, 700:] = cv2.subtract(frame[:, 700:], (30, 30, 30))
-        mask = self.detector.update(frame, raw).mask
-        self.assertGreater(scores(mask, truth)[1], .95)
-        self.assertFalse(mask[:, 700:].any())
-
-    def test_brightness_shadow_and_small_registration_error(self):
-        raw = observation(1, TILT)
-        frame, _, board = scene(raw)
-        for image, result in ((frame, raw), (cv2.add(frame, (32, 32, 32)), raw),
-                              (cv2.subtract(frame, (40, 40, 40)), raw),
-                              (scene(raw, "shadow")[0], raw),
-                              (frame, observation(2, TILT + [1, -1]))):
-            mask = self.detector.update(image, result).mask
-            self.assertLess(cv2.countNonZero(mask), .005 * cv2.countNonZero(board))
-
-    def test_registration_drift_on_clear_board_preserves_overlay(self):
-        raw = observation(1, TILT)
-        frame, _, board = scene(raw)
-        poses = (TILT + [4, -4], TILT + [8, -8],
-                 TILT + [[0, 0], [0, 0], [12, -12], [0, 0]])
-        for i, corners in enumerate(poses, 2):
-            with self.subTest(corners=corners):
-                shifted = observation(i, corners)
-                result = self.detector.update(frame, shifted)
-                self.assertIsNotNone(result.mask)
-                self.assertLess(cv2.countNonZero(result.mask), .005 * cv2.countNonZero(board))
-                layer = CanonicalOverlayRenderer().render(shifted)
-                ar = project_and_composite(frame, layer, shifted)
-                stroke = np.any(ar != frame, axis=2)
-                self.assertGreater(stroke.sum(), 1000)
-                self.assertLess(np.count_nonzero(stroke & (result.mask != 0)), .005 * stroke.sum())
-
-    def test_local_deformation_does_not_hide_clear_print_or_real_objects(self):
-        raw = observation(1, TILT)
-        _, _, board = scene(raw)
-        yy, xx = np.indices(PAPER.shape[:2], dtype=np.float32)
-        # Shift the printed locations smoothly within the page, while keeping
-        # the outer corners fixed. The true foreground is added independently.
-        for amplitude, shade in ((6, 0), (9, 0), (9, 65)):
+    def test_illumination_and_bending_alone_keep_strokes(self):
+        xx, yy = np.meshgrid(np.arange(576, dtype=np.float32), np.arange(480, dtype=np.float32))
+        for amplitude in (0, 9, 15):
             paper = deform_print(xx, yy, amplitude)
-            # Darken one side smoothly, as when a tilted sheet catches less light.
-            shadow = np.clip(1 - xx / 500 + .2 * np.sin(np.pi * yy / 479), 0, 1)
-            gain = 1 - (shade / 220) * shadow
-            paper = np.rint(paper * gain[:, :, None]).astype(np.uint8)
-            clear = cv2.warpPerspective(paper, raw.board_to_frame_homography,
-                                        (1280, 720), borderValue=(75, 75, 75))
-            with self.subTest(amplitude=amplitude, shade=shade, kind="clear"):
-                finding = self.detector.update(clear, raw)
-                self.assertIsNotNone(finding.mask)
-                self.assertLess(cv2.countNonZero(finding.mask), .01 * cv2.countNonZero(board))
-            for kind in ("weak", "rounded", "pen", "color"):
-                with self.subTest(amplitude=amplitude, shade=shade, kind=kind):
-                    frame, truth, _ = scene(raw, kind)
-                    covered = clear.copy()
-                    covered[truth != 0] = frame[truth != 0]
-                    finding = self.detector.update(covered, raw)
-                    self.assertEqual(finding.status, "foreground")
-                    precision, recall, iou = scores(finding.mask, truth)
-                    self.assertGreater(precision, .75)
-                    self.assertGreater(recall, .85)
-                    self.assertGreater(iou, .70)
+            gradient = np.uint8(xx / 575 * 95)
+            for view in (paper, cv2.subtract(paper, (90, 90, 90)),
+                         cv2.subtract(paper, (55, 15, 0)),
+                         cv2.subtract(paper, cv2.merge([gradient] * 3)),
+                         cv2.addWeighted(paper, .3, np.full_like(paper, 255), .7, 0)):
+                self.assertFalse(detect_occluded_cells(view, 10, 12).any())
+        _, raw, _ = measure(observation(1, TILT), "shadow")
+        self.assertEqual(raw.occlusion_status, "clear")
 
-    def test_registration_drift_preserves_real_occluders(self):
-        raw = observation(1, TILT)
-        shifted = observation(2, TILT + [8, -8])
-        for kind in ("weak", "pen", "color"):
-            with self.subTest(kind=kind):
-                frame, truth, _ = scene(raw, kind)
-                result = self.detector.update(frame, shifted)
-                self.assertEqual(result.status, "foreground")
-                precision, recall, iou = scores(result.mask, truth)
-                self.assertGreater(precision, .75)
-                self.assertGreater(recall, .85)
-                self.assertGreater(iou, .70)
-
-    def test_reflection_on_bent_paper_preserves_print_and_detects_objects(self):
-        raw = observation(1, TILT)
-        yy, xx = np.indices(PAPER.shape[:2], dtype=np.float32)
-        paper = deform_print(xx, yy, 9)
-        reflection = .7 * np.exp(-.5 * ((xx - 175) / 96) ** 2 - .5 * ((yy - 130) / 75) ** 2)
-        paper = np.rint(paper + reflection[:, :, None] * (255 - paper)).astype(np.uint8)
-        clear = cv2.warpPerspective(paper, raw.board_to_frame_homography,
-                                    (1280, 720), borderValue=(75, 75, 75))
-        finding = self.detector.update(clear, raw)
-        self.assertEqual(finding.status, "clear")
-        layer = CanonicalOverlayRenderer().render(raw)
-        ar = project_and_composite(clear, layer, raw)
-        np.testing.assert_array_equal(apply_occlusion(clear, ar, finding.mask), ar)
-
-        for kind in ("pale", "pen", "rounded"):
-            with self.subTest(kind=kind):
-                frame, truth, _ = scene(raw, kind)
-                covered = clear.copy()
-                covered[truth != 0] = frame[truth != 0]
-                finding = self.detector.update(covered, raw)
-                self.assertEqual(finding.status, "foreground")
-                precision, recall, iou = scores(finding.mask, truth)
-                self.assertGreater(precision, .70)
-                self.assertGreater(recall, .88)
-                self.assertGreater(iou, .65)
-
-    def test_strong_overexposure_preserves_alignment_to_the_visible_print(self):
-        raw = observation(1, TILT)
-        _, _, board = scene(raw)
-        yy, xx = np.indices(PAPER.shape[:2], dtype=np.float32)
-        paper = deform_print(xx, yy, 9).astype(np.float32)
-        for glare in (.55, .70, .85):
-            with self.subTest(glare=glare):
-                bright = np.rint(paper + glare * (255 - paper)).astype(np.uint8)
-                frame = cv2.warpPerspective(bright, raw.board_to_frame_homography,
-                                            (1280, 720), borderValue=(75, 75, 75))
-                finding = self.detector.update(frame, raw)
-                self.assertIsNotNone(finding.mask)
-                self.assertLess(cv2.countNonZero(finding.mask), .02 * cv2.countNonZero(board))
-                for kind in ("pen", "pale"):
-                    with self.subTest(kind=kind):
-                        cover, truth, _ = scene(raw, kind)
-                        covered = frame.copy()
-                        covered[truth != 0] = cover[truth != 0]
-                        finding = self.detector.update(covered, raw)
-                        self.assertEqual(finding.status, "foreground")
-                        _, recall, iou = scores(finding.mask, truth)
-                        self.assertGreater(recall, .88)
-                        self.assertGreater(iou, .40)
-
-    def test_isolated_small_pen_and_colored_marks_remain_foreground(self):
-        raw = observation(1, TILT)
-        for kind in ("short_pen", "short_color"):
-            with self.subTest(kind=kind):
-                frame, truth, _ = scene(raw, kind)
-                finding = self.detector.update(frame, raw)
-                self.assertEqual(finding.status, "foreground")
-                _, recall, iou = scores(finding.mask, truth)
-                self.assertGreater(recall, .95)
-                self.assertGreater(iou, .60)
-
-    def test_repeated_foreground_and_revision_do_not_train_reference(self):
-        raw = observation(1, TILT)
-        frame, truth, _ = scene(raw, "stroke")
-        initial = self.detector.update(frame, raw).mask
-        self.assertGreater(scores(initial, truth)[1], .9)
-        for i in range(2, 14):
-            changed = replace(raw, frame_id=i, result_revision=i + 5, canonical_paths=())
-            np.testing.assert_array_equal(self.detector.update(frame, changed).mask, initial)
-        self.assertEqual(self.detector.update(self.frame, observation(14)).status, "clear")
-
-    def test_offscreen_pixels_are_excluded_and_cannot_be_enrolled(self):
-        raw = observation(1, TILT - [490, 0])
-        clean, _, board = scene(raw)
-        self.assertFalse(self.detector.capture_reference(clean, raw))
-        mask = self.detector.update(clean, raw).mask
-        self.assertLess(cv2.countNonZero(mask), .005 * cv2.countNonZero(board))
-        frame, truth, _ = scene(raw, "color")
-        mask = self.detector.update(frame, raw).mask
-        self.assertGreater(scores(mask, truth)[2], .9)
-        self.assertFalse(mask[board == 0].any())
-
-    def test_insufficient_view_and_severe_change_withhold_ar(self):
-        for raw, kind, expected in ((observation(1, SCENE - [900, 0]), "clean", "insufficient_view"),
-                                    (observation(2), "severe", "excessive_change")):
-            frame, _, _ = scene(raw, kind)
-            result = self.detector.update(frame, raw)
-            self.assertEqual(result.status, expected)
-            self.assertIsNone(result.mask)
-            self.assertTrue(self.detector.reference_available)
-            np.testing.assert_array_equal(apply_occlusion(frame, 255 - frame, result.mask), frame)
-        self.assertEqual(self.detector.update(self.frame, observation(3)).status, "clear")
-
-    def test_quality_rejection_preserves_trusted_reference(self):
-        quality = TemporalQualityGate().evaluate(
-            SCENE, np.zeros((480, 576), np.uint8), tracking_valid=True, rows=10, cols=12,
-        )
-        self.assertFalse(quality.recognition_eligible)
-        raw = observation(1, quality_result=quality, status="quality_rejected")
-        self.assertFalse(self.detector.capture_reference(255 - self.frame, raw))
-        self.assertEqual(self.detector.update(self.frame, raw).status, "clear")
-
-    def test_large_gray_object_is_not_compensated_as_exposure(self):
-        raw = observation(1, TILT)
-        frame, truth, _ = scene(raw, "severe")
-        frame[truth != 0] = 155
-        self.assertEqual(self.detector.update(frame, raw).status, "excessive_change")
-
-    def test_invalid_results_reject_capture_and_clear_state(self):
-        for change in (dict(tracking_valid=False), dict(results_trusted=False),
-                       dict(replacement_suspected=True), dict(replacement_confirmed=True),
-                       dict(orientation_resolved=False), dict(orientation_angle=27),
-                       dict(canonical_board_width_px=570), dict(canonical_rows=None),
-                       dict(image_width=640), dict(board_to_frame_homography=None),
-                       dict(board_to_frame_homography=np.zeros((3, 3))),
-                       dict(board_to_frame_homography=np.full((3, 3), np.nan)),
-                       dict(board_to_frame_homography=np.diag([1., .001, 1.])),
-                       dict(board_to_frame_homography=np.array([[1, 0, 0], [0, 1, 0], [-.01, 0, 1]]))):
-            with self.subTest(change=change):
-                self.assertTrue(self.detector.capture_reference(self.frame, self.raw))
-                bad = replace(self.raw, **change)
-                result = self.detector.update(self.frame, bad)
-                self.assertEqual(result.status, "invalid_result")
-                self.assertIsNone(result.mask)
-                self.assertFalse(self.detector.reference_available)
-                self.assertFalse(self.detector.capture_reference(self.frame, bad))
-                self.assertEqual(self.detector.update(self.frame, self.raw).status, "no_reference")
-
-    def test_context_changes_prevent_stale_reuse_even_on_return(self):
-        for change in (dict(puzzle_generation=2), dict(orientation_angle=180),
-                       dict(canonical_rows=9, canonical_board_height_px=432),
-                       dict(canonical_cols=11, canonical_board_width_px=528),
-                       dict(canonical_cell_size_px=40, canonical_board_width_px=480,
-                            canonical_board_height_px=400)):
-            with self.subTest(change=change):
-                self.assertTrue(self.detector.capture_reference(self.frame, self.raw))
-                result = self.detector.update(self.frame, observation(1, **change))
-                self.assertEqual(result.status, "no_reference")
-                self.assertFalse(self.detector.reference_available)
-                self.assertIsNone(self.detector.update(self.frame, observation(2)).mask)
-
-    def test_smoothed_word_crossing_restores_only_raw_foreground(self):
+    def test_hand_stops_then_leaves_without_changing_solution(self):
         renderer = CanonicalOverlayRenderer()
         smoother = DisplayPoseSmoother()
-        overlay = renderer.render(self.raw)
-        smoother.update(self.raw, timestamp=0)
-        raw = observation(1, SCENE + [3, 0])
-        pose = smoother.update(raw, timestamp=.03)
-        self.assertIs(renderer.render(raw), overlay)
-        self.assertFalse(np.allclose(raw.board_to_frame_homography, pose.board_to_frame_homography))
-        frame, truth, _ = scene(raw, "stroke")
-        display = project_and_composite(frame, overlay, pose)
-        inputs = [frame, display, overlay, raw.board_to_frame_homography, raw.frame_to_board_homography]
-        copies = [a.copy() for a in inputs]
-        mask = self.detector.update(frame, raw).mask
-        before = mask.copy()
-        output = apply_occlusion(frame, display, mask)
-        stroke = np.any(display != frame, axis=2)
-        crossing = stroke & (truth != 0)
-        self.assertGreater(crossing.sum(), 500)
-        self.assertGreater(np.count_nonzero(stroke & (mask == 0)), 1500)
-        self.assertTrue(np.all(mask[crossing] == 255))
-        np.testing.assert_array_equal(output[mask == 255], frame[mask == 255])
-        np.testing.assert_array_equal(output[mask == 0], display[mask == 0])
-        for original, copy in zip(inputs + [mask], copies + [before]):
-            np.testing.assert_array_equal(original, copy)
+        for i, kind in enumerate(("clean", "stroke", "stroke", "clean")):
+            frame, raw, _ = measure(observation(i, SCENE + (min(i, 1) * 2, 0)), kind)
+            layer = renderer.render(raw)
+            ar = renderer.render(raw, protect=False)
+            pose = smoother.update(raw, timestamp=i / 30)
+            mask = project_occluded_cells(raw)
+            output = project_and_composite(frame, layer, pose, blocked_pixels=mask)
+            if kind == "clean":
+                self.assertIsNone(mask)
+                np.testing.assert_array_equal(layer, ar)
+                self.assertTrue(layer[120, 120, 3])
+            else:
+                self.assertTrue(raw.occluded_cells[2, 2])
+                self.assertFalse(layer[96:144, 96:144].any())
+                self.assertTrue(ar[120, 120, 3])
+                self.assertTrue(layer[120, 72, 3] and layer[120, 216, 3])
+                np.testing.assert_array_equal(output[mask], frame[mask])
+                self.assertTrue(np.any(output[~mask] != frame[~mask]))
 
-    def test_capture_is_independent_of_camera_buffer(self):
-        original = self.frame.copy()
-        self.assertTrue(self.detector.capture_reference(self.frame, self.raw))
-        np.testing.assert_array_equal(self.frame, original)
-        self.frame.fill(0)
-        self.assertEqual(self.detector.update(original, self.raw).status, "clear")
+    def test_diagonal_crossing_and_dots_leave_whole_cell_empty(self):
+        raw = frame_result(word_path("HELLO", (0, 0), (1, 1)),
+                           word_path("WORLD", (0, 4), (1, -1)),
+                           word_path("CATS", (2, 0), (0, 1), "uncertain"),
+                           rows=5, cols=5, size=32)
+        renderer = CanonicalOverlayRenderer()
+        full = renderer.render(raw)
+        cells = np.zeros((5, 5), bool)
+        cells[2, 2] = True
+        partial = renderer.render(replace(raw, occluded_cells=cells))
+        pixels = cells.repeat(32, 0).repeat(32, 1)
+        self.assertTrue(full[pixels].any())
+        self.assertFalse(partial[pixels].any())
+        np.testing.assert_array_equal(full[~pixels], partial[~pixels])
+        np.testing.assert_array_equal(full, renderer.render(raw))
 
-    def test_soft_composite_all_weights(self):
-        mask = np.arange(256, dtype=np.uint8)[None, :]
-        frame = np.full((1, 256, 3), (255, 23, 71), np.uint8)
-        display = 255 - frame
-        expected = np.rint((frame * mask[..., None].astype(float)
-                            + display * (255. - mask[..., None])) / 255)
-        output = apply_occlusion(frame, display, mask)
-        np.testing.assert_array_equal(output, expected)
-        self.assertFalse(np.shares_memory(output, display))
-
-    def test_bad_images_and_config(self):
-        with self.assertRaises(ValueError):
-            OcclusionConfig(luminance_threshold=0)
-        with self.assertRaises(ValueError):
-            self.detector.capture_reference(self.frame[:, :, 0], self.raw)
-        with self.assertRaises(ValueError):
-            apply_occlusion(self.frame, self.frame[:-1], None)
-        for mask in (self.frame, self.frame[0], np.zeros(self.frame.shape[:2], float)):
+    def test_invalid_images_and_shapes(self):
+        for bad in (None, PAPER[:0], PAPER.astype(float), PAPER[:, :, :2]):
             with self.assertRaises(ValueError):
-                apply_occlusion(self.frame, self.frame, mask)
+                detect_occluded_cells(bad, 10, 12)
+        with self.assertRaises(ValueError):
+            CanonicalOverlayRenderer().render(observation(0, occluded_cells=np.zeros((12, 10), bool)))
+
+
+if __name__ == "__main__":
+    unittest.main()

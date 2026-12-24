@@ -4,7 +4,11 @@
 
 T4 provides a headless, per-frame coordinator. `LiveSolver` combines grid detection and rectification (T2), letter recognition, orientation resolution and exact/tolerant word search (T3), and T4 tracking, quality gating, temporal voting, committed-matrix caching, and puzzle-replacement verification. It does not own camera capture or a GUI.
 
-T4 is complete through trusted canonical word results and a current pixel homography. T5 remains responsible for the application entry point and final drawing/projection: rendering paths, camera/display integration, pose smoothing, occlusion-aware overlays, and user-facing behavior. The provided homography is a 2D pixel mapping, not a 3D camera pose or a depth/occlusion solution.
+The integrated app requests detection every frame and recognition on every
+eligible frame. The standalone diagnostic below retains its original cadence.
+`LiveFrameResult.occluded_cells` is a read-only boolean grid in canonical
+orientation. It is refreshed independently of the solution revision.
+See [T5.4](T5_4_NOTES.md) for visibility, projection and voting.
 
 ## Imports, setup, and validated starting settings
 
@@ -191,4 +195,4 @@ Per-frame timings are available in `stage_timings_ms`; `metrics` contains the cu
 
 The final retained camera retest requested 1280×720 and measured 19.61 median complete-loop FPS, a 16.61% full-detection ratio during its marked stable interval, and 929/930 successful tracking updates. It found seven of eight physically present words, missed `EDGE`, and correctly rejected the intentionally absent `ROBOT`. Similar-letter recognition errors remain. Those values are one camera run, not a hardware-independent target. Replacement was tested synthetically only; genuine physical paper replacement was not tested.
 
-T4 does not provide a 3D pose, camera calibration, depth, occlusion mask, pose smoothing, final overlay rendering, or a runnable AR application entry point. Those remain T5 work.
+The geometry is planar. The integrated app and its controls are documented in the [README](../README.md).

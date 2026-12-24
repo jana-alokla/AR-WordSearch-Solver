@@ -9,7 +9,6 @@ import cv2
 import numpy as np
 
 from .live_solver import LiveFrameResult
-from .occlusion import OcclusionResult
 from .overlay import word_bgr
 from .projection import _validate_image
 from .state_machine import SolverState
@@ -48,12 +47,6 @@ _STATES = {
     SolverState.TRACK: ("Following the board", _GREEN),
     SolverState.LOST: ("Bring the grid back into view", _RED),
 }
-_NO_MASK = {
-    "no_reference": "No reference",
-    "invalid_result": "Board unavailable",
-    "insufficient_view": "Too little visible",
-    "excessive_change": "Too much change",
-}
 
 
 def _trusted(raw: LiveFrameResult) -> bool:
@@ -64,22 +57,6 @@ def _trusted(raw: LiveFrameResult) -> bool:
             and not raw.replacement_suspected and not raw.replacement_confirmed
             and (cache is None or cache.cache_valid)
             and (context is None or context.puzzle_generation == raw.puzzle_generation))
-
-
-def _mask_label(finding: OcclusionResult | None, shape: tuple[int, int],
-                reference: bool | None, trusted: bool):
-    if finding is None:
-        return "Unavailable", _GRAY
-    if finding.status in _NO_MASK:
-        return "None - " + _NO_MASK[finding.status], _AMBER
-    mask = finding.mask
-    if (trusted and reference is not False and isinstance(mask, np.ndarray)
-            and mask.dtype == np.uint8 and mask.shape == shape):
-        if finding.status == "clear":
-            return "Clear", _GREEN
-        if finding.status == "foreground":
-            return "Foreground detected", _BLUE
-    return "Unavailable", _GRAY
 
 
 def _text(panel, text, x, y, color=_WHITE, scale=.48, *, right=False, limit=None, weight=1):
@@ -97,7 +74,7 @@ def _text(panel, text, x, y, color=_WHITE, scale=.48, *, right=False, limit=None
     cv2.putText(panel, text, (x, y), _FONT, scale, color, weight, cv2.LINE_AA)
 
 
-def _draw_status(panel, raw, trusted, fps, config, reference, mask, *, has_words):
+def _draw_status(panel, raw, trusted, fps, config, *, has_words):
     message, color = _STATES[raw.state]
     if raw.replacement_suspected:
         message, color = "Checking for a new puzzle", _AMBER
@@ -107,8 +84,6 @@ def _draw_status(panel, raw, trusted, fps, config, reference, mask, *, has_words
         message, color = "Waiting for trusted results", _AMBER
     elif raw.state is SolverState.READ and raw.status == "quality_rejected":
         message = "Hold still and check focus"
-    elif trusted and config.protection and reference is False:
-        message = "Press B with the board uncovered"
     if config.read_printed_words and not has_words:
         message = config.printed_words_hint or "Fit the whole sheet in view"
     if config.paused:
@@ -121,7 +96,10 @@ def _draw_status(panel, raw, trusted, fps, config, reference, mask, *, has_words
 
     rows, cols = raw.canonical_rows, raw.canonical_cols
     grid = f"{rows} x {cols}" if raw.tracking_valid and rows and cols else "--"
-    ref = "--" if reference is None else ("Ready" if reference else "None")
+    status = raw.occlusion_status if trusted else "invalid_result"
+    mask = {"clear": ("Clear", _GREEN), "foreground": ("Foreground detected", _BLUE),
+            "invalid_result": ("Unavailable", _GRAY)}[status]
+    count = "--" if status == "invalid_result" else str(np.count_nonzero(raw.occluded_cells))
     fields = (
         ("Tracking", "Valid" if raw.tracking_valid else "Invalid",
          _GREEN if raw.tracking_valid else _GRAY),
@@ -129,7 +107,7 @@ def _draw_status(panel, raw, trusted, fps, config, reference, mask, *, has_words
         ("Results", "Trusted" if trusted else "Pending", _GREEN if trusted else _GRAY),
         ("Smoothing", "ON" if config.smoothing else "OFF", _WHITE),
         ("Occlusion", "ON" if config.protection else "OFF", _WHITE),
-        ("Reference", ref, _WHITE),
+        ("Covered", count, _WHITE),
     )
     for i, (name, value, tint) in enumerate(fields):
         x, y = _MARGIN + (i % 2) * 178, 107 + (i // 2) * 29
@@ -180,11 +158,10 @@ def _draw_words(panel, words, results, path_words, bottom, *, read_printed_words
 def _draw_hints(panel, top):
     cv2.line(panel, (_MARGIN, top), (_RIGHT, top), _RULE)
     for i, (key, action) in enumerate((
-        ("B", "Set reference"), ("S", "Smoothing"),
+        ("S", "Smoothing"), ("P", "Snapshot"),
         ("O", "Protection"), ("M", "Mask view"),
         ("R", "Reset"), ("Q / Esc", "Exit"),
         ("Space", "Pause/Resume"), ("D", "Debug"),
-        ("P", "Snapshot"),
     )):
         x, y = _MARGIN + (i % 2) * 178, top + 26 + (i // 2) * 25
         _text(panel, key, x, y, _BLUE, .46)
@@ -194,12 +171,11 @@ def _draw_hints(panel, top):
 def render_hud(
     ar_frame: np.ndarray, raw: LiveFrameResult, words: Sequence[str], *,
     fps: float | None = None, config: HudConfig = HudConfig(),
-    reference_available: bool | None = None, occlusion: OcclusionResult | None = None,
 ) -> np.ndarray:
     """Append a 368 px panel to an independent, native-scale uint8 BGR copy.
 
     Supply the current raw result, normalized requested words (solver.words),
-    optional complete-loop FPS and the same frame's T5.4 detector information.
+    and optional complete-loop FPS. Cell visibility travels with the result.
     Frames shorter than 480 px are vertically centered on a dark background.
     No input, image, mask or puzzle state is retained between calls.
     """
@@ -210,8 +186,7 @@ def render_hud(
                                  cv2.BORDER_CONSTANT, value=_PANEL)
     panel = display[:, width:]
     trusted = _trusted(raw)
-    mask = _mask_label(occlusion, (height, width), reference_available, trusted)
-    _draw_status(panel, raw, trusted, fps, config, reference_available, mask, has_words=bool(words))
+    _draw_status(panel, raw, trusted, fps, config, has_words=bool(words))
     bottom = len(panel) - (144 if config.show_hints else 0)
     path_words = {path.word for path in raw.canonical_paths} if trusted else set()
     _draw_words(panel, words, raw.search_results if trusted else (), path_words, bottom,

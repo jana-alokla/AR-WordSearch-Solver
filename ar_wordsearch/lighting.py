@@ -9,6 +9,12 @@ from .preprocessing import apply_clahe
 LIGHTING_METHODS = ("none", "clahe", "background", "adaptive")
 
 
+def tracking_texture(frame: np.ndarray) -> np.ndarray:
+    """Center local print contrast at mid-gray for brightness-stable optical flow."""
+    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    return cv2.addWeighted(gray, 1, cv2.blur(gray, (31, 31)), -1, 128)
+
+
 def normalize_recognition_image(
     image: np.ndarray,
     method: str = "none",

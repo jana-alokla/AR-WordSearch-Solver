@@ -1,4 +1,4 @@
-"""Classical per-cell appearance fingerprinting for puzzle replacement."""
+"""Live letter-based puzzle changes and offline appearance benchmarks."""
 from __future__ import annotations
 
 from collections.abc import Hashable, Sequence
@@ -151,7 +151,9 @@ class PuzzleReplacementResult:
 
 
 class PuzzleReplacementDetector:
-    """Compare normalized grayscale cell fingerprints without OCR or search.
+    """Track changes to reliable letters in live mode.
+
+    The separate image API supports historical appearance benchmarks.
 
     Each cell is mean/contrast normalized and compared by normalized
     cross-correlation, with optional small-translation search. The correlation
@@ -168,7 +170,7 @@ class PuzzleReplacementDetector:
 
     @property
     def reference_available(self) -> bool:
-        return self._reference is not None
+        return self._reference is not None or self._trusted_letter_matrix is not None
 
     @property
     def replacement_confirmed(self) -> bool:
@@ -194,6 +196,48 @@ class PuzzleReplacementDetector:
         self._consecutive_confirmations = 0
         self._last_content_frame_id = None
         self._confirmed_result = None
+
+    def initialize_letters(self, matrix: tuple[str, ...]) -> PuzzleReplacementResult:
+        """Keep only the first trusted letter consensus for this puzzle."""
+        started = perf_counter()
+        self._clear_reference(None)
+        self._trusted_letter_matrix = matrix
+        self._rows, self._cols = len(matrix), len(matrix[0])
+        return self._result(started, observation_valid=True,
+                            status=ReplacementStatus.REFERENCE_INITIALIZED)
+
+    def observe_letters(self, readings, frame_id: int, *, reanchor_frame_id=None,
+                        reanchor_accepted=None, reanchor_max_corner_displacement_px=None,
+                        canonical_cell_identity=None) -> PuzzleReplacementResult:
+        """Require distributed changes in consecutive distinct, eligible reads."""
+        started = perf_counter()
+        if self._confirmed_result is not None:
+            return self._confirmed_result
+        if self._trusted_letter_matrix is None:
+            return self._result(started, observation_valid=False, status=ReplacementStatus.NO_REFERENCE)
+        matches, reason, content = self._letter_content_evidence(
+            readings, letter_observation_frame_id=frame_id, current_frame_id=frame_id,
+            max_observation_age=0, rows=self._rows, cols=self._cols,
+        )
+        if content["content_evidence_status"] == "changed":
+            self._consecutive_confirmations += 1
+            status = (ReplacementStatus.REPLACEMENT_CONFIRMED
+                      if self._consecutive_confirmations >= self.config.replacement_confirmations
+                      else ReplacementStatus.SUSPECTED_REPLACEMENT)
+        else:
+            self._consecutive_confirmations = 0
+            status = ReplacementStatus.UNCHANGED if matches else ReplacementStatus.INSUFFICIENT_EVIDENCE
+        result = self._result(
+            started, observation_valid=status is not ReplacementStatus.INSUFFICIENT_EVIDENCE,
+            status=status, rejection_reason=reason, letter_observation_frame_id=frame_id,
+            reanchor_frame_id=reanchor_frame_id, reanchor_accepted=reanchor_accepted,
+            reanchor_max_corner_displacement_px=reanchor_max_corner_displacement_px,
+            canonical_cell_identity=repr(canonical_cell_identity),
+            canonical_correspondence_valid=canonical_cell_identity is not None, **content,
+        )
+        if result.replacement_confirmed:
+            self._confirmed_result = result
+        return result
 
     def initialize_reference(
         self,

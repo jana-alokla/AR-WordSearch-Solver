@@ -418,6 +418,37 @@ class TestLiveSolver(unittest.TestCase):
         self.assertEqual(solver.metrics_snapshot()["consensus_exact_searches"], exact_calls)
         self.assertEqual(solver.puzzle_generation, generation)
 
+    def test_fast_pan_rotation_and_motion_blur_keep_paths_on_current_cells(self):
+        solver = new_solver(detection_interval_frames=1, track_recognition_interval_frames=1,
+                            replacement_check_interval_frames=1, sharpness_threshold=100)
+        corners = solver._run_detection(self.frame).corners_xy
+        target = np.float32([[387, 623], [350, 99], [870, 69], [903, 576]])
+        frame = cv2.warpPerspective(self.frame, cv2.getPerspectiveTransform(corners, target),
+                                    (1280, 720), borderValue=(58, 75, 60))
+        frame = np.uint8(frame * .65 + 14)
+        first = self.advance_to_track(solver, frame)[-1]
+        self.assertEqual(len(first.canonical_paths), 8)
+        # A periodic letter grid can fool LK by a whole cell. Check the
+        # projected location, including a frame with no visible grid outline.
+        for dx, angle, blur, missed in ((90, 0, 1, False), (-60, 8, 1, False),
+                                        (10, 3, 13, True), (95, 0, 17, False),
+                                        (0, 0, 1, False)):
+            motion = cv2.getRotationMatrix2D((625, 350), angle, 1.)
+            motion[0, 2] += dx
+            moved = cv2.warpAffine(frame, motion, (1280, 720), borderValue=(58, 75, 60))
+            moved = cv2.blur(moved, (blur, 1))
+            if missed:
+                with patch("ar_wordsearch.live_solver.detect_grid", return_value=None):
+                    result = solver.process_frame(moved)
+            else:
+                result = solver.process_frame(moved)
+            self.assertTrue(result.results_trusted, result.message)
+            self.assertEqual(result.canonical_paths, first.canonical_paths)
+            self.assertEqual(result.occlusion_status, "clear")
+            expected = cv2.transform(first.board_corners_xy[None], motion)[0]
+            error = np.linalg.norm(result.board_corners_xy - expected, axis=1)
+            self.assertLess(float(error.max()), 5.)
+
     def test_quality_rejection_keeps_cached_results_and_revision(self):
         solver = new_solver(
             detection_interval_frames=100,
@@ -568,42 +599,26 @@ class TestLiveSolver(unittest.TestCase):
         self.assertEqual(metrics["committed_matrix_changes"], 1)
 
     def shifted_cell_maps(self, solver):
-        # Isolate a same-geometry swap from optical flow. The real reader and
-        # fingerprint detector both see the same shifted canonical pixels.
+        # Isolate a same-geometry swap from optical flow, keeping the real reader.
         grid, raw, board = solver._current_cell_maps(self.frame)
         shifted = np.roll(board.warped_grid, board.cell_size, axis=1)
         return grid, raw, replace(board, warped_grid=shifted)
 
-    def test_reference_retry_requires_original_puzzle_and_stays_fixed(self):
-        solver = new_solver(detection_interval_frames=100,
-                            track_recognition_interval_frames=1)
-        with patch.object(solver, "_cell_images", return_value=((None,) * 10,) * 10):
-            first = self.advance_to_track(solver)[-1]
-        self.assertEqual(first.replacement_result.rejection_reason,
-                         "insufficient_reference_cells")
-        self.assertTrue(first.results_trusted)
+    def test_unreliable_cells_cannot_trigger_replacement_or_change_committed_letters(self):
+        solver = new_solver(detection_interval_frames=100, track_recognition_interval_frames=1,
+                            replacement_check_interval_frames=1)
+        first = self.advance_to_track(solver)[-1]
         weak = tuple(tuple(LetterReading("?", 0.0, ()) for _ in row)
                      for row in first.recognized_matrix)
         with patch.object(solver.reader, "read_grid", return_value=weak):
-            solver.process_frame(self.frame)
-        self.assertFalse(solver.replacement_detector.reference_available)
+            for _ in range(6):
+                result = solver.process_frame(self.frame)
+                self.assertTrue(result.results_trusted)
+                self.assertEqual(result.committed_matrix, first.committed_matrix)
+        self.assertEqual(result.replacement_result.content_evidence_status, "insufficient_reliable_cells")
+        self.assertIsNone(solver.replacement_detector._reference)
 
-        # Remain on a different board long enough for corrections to commit.
-        with patch.object(solver, "_current_cell_maps",
-                          return_value=self.shifted_cell_maps(solver)):
-            for _ in range(4):
-                pending = solver.process_frame(self.frame)
-                self.assertFalse(solver.replacement_detector.reference_available)
-            self.assertEqual(pending.consensus_matrix, first.consensus_matrix)
-            self.assertEqual(pending.committed_matrix, first.committed_matrix)
-
-        for _ in range(6):
-            recovered = solver.process_frame(self.frame)
-        self.assertTrue(solver.replacement_detector.reference_available)
-        self.assertEqual(recovered.metrics["replacement_reference_initializations"], 1)
-        self.assertEqual(recovered.recognized_matrix, first.recognized_matrix)
-
-    def test_synthetic_swap_confirms_with_real_fingerprints_and_readings(self):
+    def test_synthetic_swap_confirms_with_current_readings(self):
         solver = new_solver(detection_interval_frames=100,
                             track_recognition_interval_frames=1,
                             replacement_check_interval_frames=1,
@@ -617,7 +632,6 @@ class TestLiveSolver(unittest.TestCase):
                 evidence = result.replacement_result
                 self.assertEqual(evidence.content_evidence_status, "changed")
                 self.assertEqual(evidence.letter_observation_frame_id, result.frame_id)
-                self.assertGreaterEqual(evidence.changed_quadrants, 3)
                 self.assertGreaterEqual(evidence.changed_letter_quadrants, 3)
                 self.assertEqual(evidence.consecutive_replacement_confirmations, count)
                 self.assertFalse(result.results_trusted)
@@ -653,7 +667,7 @@ class TestLiveSolver(unittest.TestCase):
             reset_reason=None,
             processing_time_ms=0.0,
         )
-        solver.replacement_detector.observe = Mock(return_value=confirmed)
+        solver.replacement_detector.observe_letters = Mock(return_value=confirmed)
         frame_id = solver._last_frame_id + 1
         result = solver.process_frame(
             self.frame, frame_id=frame_id, timestamp=(frame_id + 1) / 30,
@@ -686,7 +700,7 @@ class TestLiveSolver(unittest.TestCase):
         )
         frame_id = initial.frame_id + 1
         with patch.object(
-            solver.replacement_detector, "observe", return_value=confirmed,
+            solver.replacement_detector, "observe_letters", return_value=confirmed,
         ):
             invalidated = solver.process_frame(
                 self.frame, frame_id=frame_id, timestamp=frame_id / 30,
@@ -723,19 +737,19 @@ class TestLiveSolver(unittest.TestCase):
         self.assertFalse(result.replacement_confirmed)
         self.assertTrue(result.results_trusted)
 
-    def test_suspicion_reuses_current_frame_reading_and_clears_promptly(self):
+    def test_suspicion_requires_a_distinct_reading_to_clear(self):
         solver = new_solver(
             detection_interval_frames=100,
             track_recognition_interval_frames=100,
             replacement_check_interval_frames=1,
-            replacement_verification_interval_frames=6,
+            replacement_verification_interval_frames=1,
         )
         self.advance_to_track(solver)
         generation = solver.puzzle_generation
         exact_searches = solver.metrics_snapshot()["consensus_exact_searches"]
         suspected = replacement_result(ReplacementStatus.SUSPECTED_REPLACEMENT)
         unchanged = replacement_result(ReplacementStatus.UNCHANGED)
-        solver.replacement_detector.observe = Mock(
+        solver.replacement_detector.observe_letters = Mock(
             side_effect=(suspected, unchanged),
         )
         solver.reader.read_grid = Mock(return_value=solver._last_letter_readings)
@@ -744,27 +758,30 @@ class TestLiveSolver(unittest.TestCase):
         result = solver.process_frame(
             self.frame, frame_id=frame_id, timestamp=(frame_id + 1) / 30,
         )
+        self.assertTrue(result.replacement_suspected)
+        result = solver.process_frame(self.frame, frame_id=frame_id + 1, timestamp=(frame_id + 2) / 30)
         metrics = solver.metrics_snapshot()
 
-        self.assertEqual(solver.replacement_detector.observe.call_count, 2)
-        self.assertEqual(solver.reader.read_grid.call_count, 1)
+        self.assertEqual(solver.replacement_detector.observe_letters.call_count, 2)
+        self.assertEqual(solver.reader.read_grid.call_count, 2)
         self.assertFalse(result.replacement_suspected)
         self.assertTrue(result.results_trusted)
         self.assertEqual(result.replacement_status, "UNCHANGED")
         self.assertEqual(result.message, "tracking board")
         self.assertEqual(metrics["replacement_verification_checks"], 1)
         self.assertEqual(metrics["replacement_verification_recognition_calls"], 1)
-        self.assertEqual(metrics["replacement_suspicion_latency_frames"], (0,))
+        self.assertEqual(metrics["replacement_suspicion_latency_frames"], (1,))
         self.assertEqual(metrics["consensus_exact_searches"], exact_searches)
         self.assertEqual(solver.puzzle_generation, generation)
 
     def test_malformed_verification_does_not_publish_or_commit_invalid_cells(self):
-        solver = new_solver(detection_interval_frames=100,
+        solver = new_solver(detection_interval_frames=100, replacement_verification_interval_frames=1,
                             replacement_check_interval_frames=1)
         first = self.advance_to_track(solver)[-1]
         suspected = replacement_result(ReplacementStatus.SUSPECTED_REPLACEMENT)
         bad = tuple(tuple(object() for _ in row) for row in first.recognized_matrix)
-        with patch.object(solver.replacement_detector, "observe", return_value=suspected):
+        with patch.object(solver.replacement_detector, "observe_letters", return_value=suspected):
+            solver.process_frame(self.frame)
             with patch.object(solver.reader, "read_grid", return_value=bad):
                 result = solver.process_frame(self.frame)
         self.assertTrue(result.replacement_suspected)
@@ -783,12 +800,12 @@ class TestLiveSolver(unittest.TestCase):
         initial = self.advance_to_track(solver)[-1]
         suspected = replacement_result(ReplacementStatus.SUSPECTED_REPLACEMENT)
         unchanged = replacement_result(ReplacementStatus.UNCHANGED)
-        solver.replacement_detector.observe = Mock(
+        solver.replacement_detector.observe_letters = Mock(
             side_effect=(suspected, unchanged),
         )
         readings = solver._last_letter_readings
         solver.reader.read_grid = Mock(
-            side_effect=(ValueError("temporary reader failure"), readings),
+            side_effect=(readings, ValueError("temporary reader failure"), readings),
         )
 
         frame_id = solver._last_frame_id + 1
@@ -796,9 +813,11 @@ class TestLiveSolver(unittest.TestCase):
             self.frame, frame_id=frame_id, timestamp=(frame_id + 1) / 30,
         )
         self.assertTrue(pending.replacement_suspected)
+        frame_id += 1
+        pending = solver.process_frame(self.frame, frame_id=frame_id, timestamp=(frame_id + 1) / 30)
         self.assertFalse(pending.results_trusted)
         self.assertGreater(pending.result_revision, initial.result_revision)
-        self.assertEqual(solver.reader.read_grid.call_count, 1)
+        self.assertEqual(solver.reader.read_grid.call_count, 2)
 
         good_quality = solver._quality_result
         self.assertIsNotNone(good_quality)
@@ -819,8 +838,8 @@ class TestLiveSolver(unittest.TestCase):
                 )
                 self.assertTrue(pending.replacement_suspected)
                 self.assertFalse(pending.results_trusted)
-        self.assertEqual(solver.reader.read_grid.call_count, 1)
-        self.assertEqual(solver.replacement_detector.observe.call_count, 1)
+        self.assertEqual(solver.reader.read_grid.call_count, 2)
+        self.assertEqual(solver.replacement_detector.observe_letters.call_count, 1)
 
         frame_id += 1
         resolved = solver.process_frame(
@@ -829,12 +848,12 @@ class TestLiveSolver(unittest.TestCase):
         metrics = solver.metrics_snapshot()
         self.assertFalse(resolved.replacement_suspected)
         self.assertTrue(resolved.results_trusted)
-        self.assertEqual(solver.reader.read_grid.call_count, 2)
-        self.assertEqual(solver.replacement_detector.observe.call_count, 2)
+        self.assertEqual(solver.reader.read_grid.call_count, 3)
+        self.assertEqual(solver.replacement_detector.observe_letters.call_count, 2)
         self.assertEqual(metrics["replacement_verification_recognition_calls"], 2)
-        self.assertEqual(metrics["replacement_suspicion_latency_frames"], (6,))
+        self.assertEqual(metrics["replacement_suspicion_latency_frames"], (7,))
         self.assertAlmostEqual(
-            metrics["replacement_suspicion_latency_seconds"][0], 6 / 30,
+            metrics["replacement_suspicion_latency_seconds"][0], 7 / 30,
         )
 
     def test_genuine_replacement_still_requires_and_records_confirmation(self):
@@ -847,7 +866,7 @@ class TestLiveSolver(unittest.TestCase):
         self.advance_to_track(solver)
         generation = solver.puzzle_generation
         exact_searches = solver.metrics_snapshot()["consensus_exact_searches"]
-        solver.replacement_detector.observe = Mock(side_effect=(
+        solver.replacement_detector.observe_letters = Mock(side_effect=(
             replacement_result(ReplacementStatus.SUSPECTED_REPLACEMENT),
             replacement_result(ReplacementStatus.SUSPECTED_REPLACEMENT),
             replacement_result(
@@ -858,7 +877,7 @@ class TestLiveSolver(unittest.TestCase):
         ))
         solver.reader.read_grid = Mock(return_value=solver._last_letter_readings)
         results = []
-        for _ in range(2):
+        for _ in range(3):
             frame_id = solver._last_frame_id + 1
             results.append(solver.process_frame(
                 self.frame, frame_id=frame_id, timestamp=(frame_id + 1) / 30,
@@ -866,13 +885,13 @@ class TestLiveSolver(unittest.TestCase):
 
         metrics = solver.metrics_snapshot()
         self.assertTrue(results[0].replacement_suspected)
-        self.assertTrue(results[1].replacement_confirmed)
-        self.assertFalse(results[1].results_trusted)
+        self.assertTrue(results[2].replacement_confirmed)
+        self.assertFalse(results[2].results_trusted)
         self.assertEqual(solver.puzzle_generation, generation + 1)
-        self.assertEqual(metrics["replacement_suspicion_latency_frames"], (1,))
+        self.assertEqual(metrics["replacement_suspicion_latency_frames"], (2,))
         self.assertEqual(metrics["replacement_verification_recognition_calls"], 2)
         self.assertEqual(metrics["consensus_exact_searches"], exact_searches)
-        self.assertEqual(solver.reader.read_grid.call_count, 2)
+        self.assertEqual(solver.reader.read_grid.call_count, 3)
 
     def test_replacement_diagnostics_include_fresh_letters_and_reanchor_context(self):
         solver = new_solver(
@@ -881,7 +900,6 @@ class TestLiveSolver(unittest.TestCase):
             replacement_check_interval_frames=1,
         )
         tracked = self.advance_to_track(solver)
-        previous_frame_id = tracked[-1].frame_id
         frame_id = solver._last_frame_id + 1
         result = solver.process_frame(
             self.frame, frame_id=frame_id, timestamp=(frame_id + 1) / 30,
@@ -895,11 +913,44 @@ class TestLiveSolver(unittest.TestCase):
         self.assertIsNotNone(replacement.reanchor_max_corner_displacement_px)
         self.assertTrue(replacement.canonical_correspondence_valid)
         self.assertEqual(
-            replacement.letter_observation_frame_id, previous_frame_id,
+            replacement.letter_observation_frame_id, frame_id,
         )
         self.assertGreater(replacement.comparable_letter_count, 0)
         self.assertEqual(replacement.content_evidence_status, "matches_reference")
         self.assertTrue(result.results_trusted)
+
+    def test_abrupt_exposure_change_keeps_trusted_overlay(self):
+        solver = new_solver(detection_interval_frames=1, track_recognition_interval_frames=1,
+                            replacement_check_interval_frames=1)
+        first = self.advance_to_track(solver)[-1]
+        for offset in ((90, 90, 90), (0, 0, 0), (55, 15, 0)):
+            result = solver.process_frame(cv2.subtract(self.frame, offset))
+            self.assertTrue(result.results_trusted)
+            self.assertEqual(result.occlusion_status, "clear")
+            self.assertEqual(result.canonical_paths, first.canonical_paths)
+
+    def test_rotated_hand_is_excluded_from_votes_and_clears_on_first_uncovered_frame(self):
+        image = cv2.rotate(self.frame, cv2.ROTATE_90_CLOCKWISE)
+        solver = new_solver(detection_interval_frames=1, track_recognition_interval_frames=1,
+                            replacement_check_interval_frames=1)
+        clear = self.advance_to_track(solver, image)[-1]
+        self.assertFalse(clear.occluded_cells.any())
+        self.assertIn(clear.orientation_angle, (90, 270))
+        points = np.float32([[[3.1, 2.15], [4.9, 2.15], [4.9, 2.85], [3.1, 2.85]]])
+        corners = cv2.perspectiveTransform(points * clear.canonical_cell_size_px,
+                                           clear.board_to_frame_homography)[0]
+        covered = image.copy()
+        cv2.fillConvexPoly(covered, np.rint(corners).astype(np.int32), (80, 134, 206))
+        for _ in range(7):
+            result = solver.process_frame(covered)
+            self.assertTrue(result.results_trusted)
+            self.assertTrue(result.occluded_cells[2, 3:5].all())
+            self.assertEqual(result.canonical_paths, clear.canonical_paths)
+        self.assertEqual(result.raw_letter_matrix[2][3:5], "??")
+        self.assertEqual(result.committed_matrix, clear.committed_matrix)
+        result = solver.process_frame(image)
+        self.assertEqual(result.occlusion_status, "clear")
+        self.assertEqual(result.canonical_paths, clear.canonical_paths)
 
     def test_twenty_five_percent_board_occlusion_does_not_confirm_replacement(self):
         solver = new_solver(

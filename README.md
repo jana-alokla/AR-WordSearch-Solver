@@ -55,29 +55,28 @@ view. The recognized list is printed in the terminal and displayed in the
 panel, including requested words that are absent from the grid. An explicit
 `--words words.txt` overrides the printed list for boards with no visible list.
 
-When the board reaches TRACK, hold it steady and uncovered and press **B**.
-The reference enables protected highlights. Recapture it after tracking is
-lost or the puzzle is reset or replaced. The panel displays tracking state,
-measured FPS, protection and reference status, and the requested words in file
-order. Exact/uncertain word colors match their strokes. In printed mode
-the app scans again after a reset, puzzle replacement, or loss of tracking.
+Highlights appear automatically as soon as the solution is trusted. The
+app checks the grid every frame and reads letters on each eligible frame.
+Five eligible readings stabilize each letter. The [visibility detector](docs/T5_4_NOTES.md)
+uses only the current rectified board. Covered cells contribute unknown
+letters and receive no highlights. The HUD shows the number of covered cells
+and the current mask status. In printed mode the app scans again after a
+reset, puzzle replacement, or loss of tracking.
 
 | Key | Action |
 |---|---|
-| B | Capture the clear-board reference |
 | S | Toggle display smoothing |
 | O | Toggle occlusion protection |
 | M | Toggle the red occlusion mask |
 | D | Toggle tracking and projection diagnostics |
 | P | Save the original, displayed image and JSON metadata with the recognized grid under `snapshots/` |
-| R | Reset the puzzle, reference, overlay cache, and smoothing history |
+| R | Reset the puzzle, overlay cache, and smoothing history |
 | Space | Pause or resume |
 | Q / Esc | Exit |
 
 `--mirror` flips the camera viewport while keeping the panel readable.
 `--debug` starts with geometry diagnostics. `--no-occlusion` starts with the
-protection toggle off, for example when running a video without a saved
-reference.
+display protection toggle off. The solver still excludes covered cells from voting.
 
 ### Measure performance and projection
 
@@ -173,7 +172,7 @@ python -m unittest discover -s tests -v
 Headless smoke test:
 
 ```bash
-python -m ar_wordsearch --source examples/example_1.png --no-gui --no-occlusion --max-frames 24
+python -m ar_wordsearch --source examples/example_1.png --no-gui --max-frames 24
 ```
 
 ## 7. T1 checklist
@@ -216,7 +215,7 @@ $liveOut = Join-Path $env:TEMP ("ar-word-search-t4-live-" + [guid]::NewGuid().To
 .\.venv\Scripts\python.exe -B -m ar_wordsearch.live_solver_debug --source 0 --words words.txt --width 1280 --height 720 --sharpness-threshold 100 --out $liveOut
 ```
 
-The validated 100 sharpness threshold was used in the final retained camera retest; it is a camera-specific starting point, not the code default or a portable calibration. The default configuration uses CLAHE, a six-frame full-detection interval, 12-frame recognition interval while tracking, five-observation voting, and replacement checks every 30 frames. Confirm the camera's actual resolution and calibrate sharpness before comparing results.
+The validated 100 sharpness threshold was used in the final retained camera retest; it is a camera-specific starting point, not the code default or a portable calibration. The standalone T4 diagnostic uses CLAHE, a six-frame full-detection interval, 12-frame recognition interval while tracking, five-observation voting, and replacement checks every 30 frames. Confirm the camera's actual resolution and calibrate sharpness before comparing results.
 
 `--source` accepts a camera index (`0`), video, image, or image folder. The diagnostic writes `live_solver_metrics.csv` and `summary.json` to `--out`. Use **M** to mark/unmark a stable-scene measurement interval, **R** to reset the solver, **S** to run a one-off same-frame T3 snapshot versus current live-geometry recognition comparison, and **Q**, **Esc**, or the window close button to exit. The optional **S** report is JSON under `snapshot_comparisons/`; it does not save the camera frame, but runs the complete still-image solver once and adds its latency to that loop. Metrics include recognition matrices/coverage, actual input dimensions, per-frame processing and complete-loop latency, detection ratio, tracking loss/reacquisition, replacement diagnostics, and reanchor/canonical-correspondence details. Pending replacement suspicions prioritize a fresh eligible read; blurry or unstable frames do not trigger verification.
 

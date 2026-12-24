@@ -65,7 +65,7 @@ def transform_points(points: np.ndarray, matrix: np.ndarray) -> np.ndarray:
 
 
 def warp_grid(frame: np.ndarray, corners: np.ndarray, *, window: int = 5,
-              max_side: int = 2048) -> WarpResult:
+              max_side: int = 2048, previous_corners: np.ndarray | None = None) -> WarpResult:
     """Rectify from full-frame data, preserving all four corner correspondences.
 
     Output aspect ratio is provisional, estimated from opposing edge lengths.
@@ -78,6 +78,11 @@ def warp_grid(frame: np.ndarray, corners: np.ndarray, *, window: int = 5,
     q = order_corners(corners)
     if not _valid_quad(q):
         raise ValueError('Invalid grid corners')
+    if previous_corners is not None:
+        # A rotating page may change which corner is uppermost on screen.
+        # Preserve its physical first corner before estimating rows and columns.
+        q = min((np.roll(q, k, axis=0) for k in range(4)),
+                key=lambda quad: np.linalg.norm(quad - previous_corners))
     h, w = frame.shape[:2]
     if ((q[:, 0] < 0) | (q[:, 0] >= w) | (q[:, 1] < 0) | (q[:, 1] >= h)).any():
         raise ValueError('Grid corners outside frame')

@@ -52,7 +52,8 @@ class TrackingConfig:
     min_spatial_bins: int = 4
     min_spatial_span_fraction: float = 0.35
     forward_backward_max_error_px: float = 1.5
-    lk_window_size: tuple[int, int] = (21, 21)
+    # Smaller patches reduce within-window rotation across moving print.
+    lk_window_size: tuple[int, int] = (15, 15)
     lk_max_level: int = 3
     lk_iterations: int = 30
     lk_epsilon: float = 0.01
@@ -316,7 +317,7 @@ class PlanarGridTracker:
             feature_count=len(points),
         )
 
-    def update(self, gray_frame: np.ndarray) -> TrackingResult:
+    def update(self, gray_frame: np.ndarray, *, motion_hint: np.ndarray | None = None) -> TrackingResult:
         """Track into the next frame and publish geometry only after validation."""
         if not self._active:
             return self._failure(TrackingFailureReason.NOT_INITIALIZED)
@@ -324,7 +325,9 @@ class PlanarGridTracker:
                 or gray_frame.shape != self._previous_gray.shape):
             return self._failure(TrackingFailureReason.INVALID_FRAME)
 
-        flow = self._round_trip_flow(self._previous_gray, gray_frame, self._points)
+        if motion_hint is None:
+            motion_hint = self._motion_hint(gray_frame)
+        flow = self._round_trip_flow(self._previous_gray, gray_frame, self._points, motion_hint)
         if flow is None:
             return self._failure(TrackingFailureReason.OPTICAL_FLOW_FAILED)
         current, fb_error, valid = flow
@@ -469,23 +472,71 @@ class PlanarGridTracker:
             **common_metrics,
         )
 
+    def _motion_hint(self, gray_frame: np.ndarray) -> np.ndarray | None:
+        """Seed flow from consecutive frames when the grid outline is unreliable."""
+        height, width = gray_frame.shape
+        scale = min(.25, 320 / width, 320 / height)
+        size = (max(4, round(width * scale)), max(4, round(height * scale)))
+        previous, current = (
+            cv2.resize(image, size, interpolation=cv2.INTER_AREA).astype(np.float32)
+            for image in (self._previous_gray, gray_frame)
+        )
+        previous -= previous.mean()
+        current -= current.mean()
+        # Downweight the room around the paper, which may be stationary.
+        center = self._board_corners.mean(axis=0)
+        cx, cy = center * scale
+        rx, ry = np.maximum(1., np.ptp(self._board_corners, axis=0) * scale * .78)
+        y, x = np.ogrid[:size[1], :size[0]]
+        window = np.float32(np.maximum(0, 1 - ((x - cx) / rx)**2)
+                            * np.maximum(0, 1 - ((y - cy) / ry)**2))
+        best, best_motion = .25, None
+        for angle in (0, 5, -5, 10, -10, 15, -15, 20, -20, 25, -25):
+            rotation = cv2.getRotationMatrix2D((cx, cy), angle, 1.)
+            rotated = cv2.warpAffine(previous, rotation, size)
+            # phaseCorrelate can apply the window in place.
+            shift, response = cv2.phaseCorrelate(rotated, current.copy(), window)
+            if response > best and np.isfinite(shift).all():
+                best, best_motion = response, (angle, shift)
+                if best >= .60:
+                    break
+        if best_motion is None:
+            return None
+        angle, shift = best_motion
+        # A subpixel translation in the reduced image can come from the
+        # occluder alone. Keep the full LK pyramid for these small shifts.
+        if angle == 0 and np.linalg.norm(shift) < 1:
+            return None
+        hint = np.eye(3)
+        hint[:2] = cv2.getRotationMatrix2D(tuple(center), angle, 1.)
+        hint[:2, 2] += np.asarray(shift) / scale
+        return hint
+
     def _round_trip_flow(
         self, source: np.ndarray, target: np.ndarray, points: np.ndarray,
+        motion_hint: np.ndarray | None = None,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
         """Track points to the other image and check the return to their origin."""
         config = self.config
         criteria = (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT,
                     config.lk_iterations, config.lk_epsilon)
+        options = dict(winSize=config.lk_window_size, maxLevel=config.lk_max_level, criteria=criteria)
+        initial = reverse = None
         try:
+            if motion_hint is not None:
+                # The hint only initializes the search. Both flow directions,
+                # RANSAC and the spatial support checks still have to agree.
+                initial = cv2.perspectiveTransform(points, motion_hint)
+                options.update(flags=cv2.OPTFLOW_USE_INITIAL_FLOW, maxLevel=min(2, config.lk_max_level))
             mapped, outward, _ = cv2.calcOpticalFlowPyrLK(
-                source, target, points, None, winSize=config.lk_window_size,
-                maxLevel=config.lk_max_level, criteria=criteria,
+                source, target, points, initial, **options,
             )
             if mapped is None or outward is None:
                 return None
+            if motion_hint is not None:
+                reverse = cv2.perspectiveTransform(mapped, np.linalg.inv(motion_hint))
             returned, inward, _ = cv2.calcOpticalFlowPyrLK(
-                target, source, mapped, None, winSize=config.lk_window_size,
-                maxLevel=config.lk_max_level, criteria=criteria,
+                target, source, mapped, reverse, **options,
             )
             if returned is None or inward is None:
                 return None
@@ -493,7 +544,7 @@ class PlanarGridTracker:
             returned = np.asarray(returned, dtype=np.float64).reshape(-1, 2)
             outward = np.asarray(outward, dtype=bool).reshape(-1)
             inward = np.asarray(inward, dtype=bool).reshape(-1)
-        except (cv2.error, TypeError, ValueError):
+        except (cv2.error, TypeError, ValueError, np.linalg.LinAlgError):
             return None
         if any(len(array) != len(points) for array in (mapped, returned, outward, inward)):
             return None
@@ -517,7 +568,8 @@ class PlanarGridTracker:
         if not len(candidates):
             return np.empty((0, 2), dtype=np.float32)
         # New points originate in the current image, so reverse the LK direction.
-        flow = self._round_trip_flow(current_gray, previous_gray, candidates.reshape(-1, 1, 2))
+        flow = self._round_trip_flow(current_gray, previous_gray, candidates.reshape(-1, 1, 2),
+                                     np.linalg.inv(previous_to_current))
         if flow is None:
             return np.empty((0, 2), dtype=np.float32)
         previous, _, valid = flow

@@ -66,3 +66,48 @@ Keep adding an entry for each future task T2–T5. The university requires that 
 - Codex consolidated solver resets and scheduling, published rotated geometry directly, shared optical-flow checks and replacement evidence, and passed committed readings directly to the cache. The eight runtime modules fell from 5,470 to 4,174 lines. Lighting and calibration stayed unchanged.
 - All 281 tests passed, including a new rotated tracking test. Comparisons against the post-R1 backup matched 117 frames and all four orientations on a rectangular geometry fixture. A separate 25-frame headless run matched the 96 CSV columns, non-timing values, stage keys and summary structure.
 - Historical camera measurements predate these changes. Camera performance and physical puzzle replacement remain unverified after the redesign.
+
+## T5.4 — Occlusion registration correction
+
+- **Assistance used:** Codex investigated false occlusion masks that cut holes into highlighted words while the printed page moved. Added bounded classical Shi–Tomasi/Lucas–Kanade registration of the fixed clear-board reference, with a robust global transform and local median displacement interpolation for mild page curvature.
+- **Accepted and rejected approaches:** Retained the existing appearance and missing-print evidence after aligning the reference. Widening the original appearance tolerance alone was rejected after synthetic tests showed lower dark-pen recall. The stored reference and original tracking results retain their existing contract.
+- **Verification:** All 90 focused T5 tests passed, including three regression tests for pose drift, local deformation and foreground protection. Full discovery had 370 of 371 passes, with the documented existing T4 rotation and scaling tracking test still failing at 5.22795 px. In the synthetic clear-board fixture at a (4, −4) camera-pixel offset, false masking fell from 12.434% to 0%. At 9 canonical pixels of smooth local displacement it fell from 21.246% to 0.078%. A headless test on both repository examples also eliminated false stroke masking at the tested 4 and 8 pixel offsets. Real-camera retesting and integrated FPS measurement remain necessary.
+
+## T5.4 — Uneven illumination on moving paper
+
+- **Assistance used:** After a camera screenshot still showed false foreground on an uncovered grid, Codex added local-contrast optical flow and bounded luminance compensation estimated from paper next to reliably matched print. A denser displacement grid compensates for moderate local bending.
+- **Evaluation:** On a synthetic board with 9 canonical pixels of local deformation and a 65-level luminance gradient, false masking fell from 28.09% with the first registration implementation to 0.035%. The simulated dark pen retained 90.0% recall. All 90 focused T5 tests passed. The reported camera scene needs retesting on the live stream.
+
+## T5.4 — Feature matching under glare
+
+- **Assistance used:** Codex investigated false mask fragments on a bright area of the camera view. Added bounded local contrast normalization for feature matching in bright neighborhoods. Retained the existing appearance and missing-print tests for the foreground mask.
+- **Evaluation:** In a controlled reflection and deformation test, false masking fell from 4.479% to 0.280%, with 93.0% recall on the dark pen and 99.6% on the pale object. All 91 focused T5 tests passed. The physical scene still needs live verification.
+
+## T5.4 — Isolated mask fragments
+
+- **Assistance used:** Codex added a connected-component filter for small, weak mask fragments that cut holes in strokes. Long components and small objects with strong chroma or independent dark evidence are retained.
+- **Evaluation:** The controlled glare and deformation case returned a clear mask and preserved every stroke pixel. Short dark and colored occluders retained full coverage in their fixture. All 92 focused T5 tests passed. The live camera scene remains to be verified.
+
+## T5.4 — Strong illumination across the page
+
+- **Assistance used:** Codex reproduced false masking with a bright reflective veil across the entire page. Feature alignment now uses the original luminance for highlight normalization, while the appearance comparison still compensates for exposure. Reduced the contrast floor to retain fainter visible print.
+- **Evaluation:** Synthetic false masking fell from 19.063% to 0.678% at a 70% white blend, with 95.4% dark-pen recall. All 93 T5 tests passed. A live camera test with strong illumination remains pending.
+
+## T5.6 — Integrated AR application
+
+- **Assistance used:** Codex connected the package entry point to the existing streaming solver, overlay, projection, smoothing, occlusion and HUD. The standalone T1 preview retains its camera and preprocessing controls. The app binds the live keys, supports a mirrored viewport, and uses the overlay's word colors in the HUD.
+- **Measurement:** The app exports full-loop FPS and projected-corner errors against optional independently supplied corner coordinates. A synthetic 100-frame 1280 × 720 MJPEG clip used the printed example with perspective changes and a short foreground stroke. With the window calls simulated, the default 20-thread OpenCV runtime measured 16.88 median FPS overall and 16.82 on 78 protected frames. It reached 90 trusted frames, found eight exact words and rejected ROBOT. Against the transformed outer black grid corners, median and maximum displayed corner errors were 9.37 px and 12.46 px over the 90 measured frames. This timing excludes physical camera and display latency.
+
+## T5.6 — Read the requested words from the sheet
+
+- **Assistance used:** Codex added a printed-list reader using grid perspective, adaptive thresholding, connected components, and the same classical letter templates as T3. The app waits for two matching reads before supplying the list to the solver. An explicit word-file argument remains available.
+- **Evaluation:** The reader recognized the nine printed words on both repository examples at all four quarter-turns, including ROBOT, which is absent from the solved grid. An additional fixture replaces the printed list with different words and verifies that the reader uses the new image content.
+- **Video verification:** On a 110-frame 1280 × 720 synthetic MJPEG clip, the final reader correctly transcribed all nine words, including EDGE after checking the printed G crossbar. The solver found eight exact words and rejected ROBOT. With window calls simulated, the protected median was 17.59 FPS across 73 frames. Physical camera verification of printed-list reading remains pending.
+
+- **Scanning when tracking is active:** The printed-list reader now tries valid tracked frames while T4 is still waiting for grid stability. Two matching reads within four attempts confirm the list. A focused test covers a missed read between confirmations, and a 1280 × 720 synthetic replay still finds all eight target words and rejects ROBOT.
+
+## Live recognition — Close D/O scores and committed letters
+
+- **Assistance used:** Codex inspected a local snapshot that recorded six exact matches and missed EDGE and CORNER. In a reproduction using its saved display corners, CORNER was already exact and EDGE failed because the D in cell (2, 2) placed O just ahead of D. The live reader now penalizes O when the scores are close and the glyph has a straight left stem. Tolerant search thresholds retain their existing values.
+- **Temporal correction:** The application permits a high-confidence correction with a margin of at least 0.02 when all five recent observations agree. It still requires three successive confirmations before changing the committed letter. The snapshot JSON includes recognized, consensus and last-read matrices to diagnose future disagreements.
+- **Verification:** Reading the saved projection after the change produced eight exact matches and rejected ROBOT. The focused tests cover the D/O ambiguity on a rotated repository example and correction after unanimous votes. A test clip at 1280 × 720 also found all eight present words. Live confirmation on a fresh camera stream remains pending.

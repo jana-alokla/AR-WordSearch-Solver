@@ -53,7 +53,7 @@ from .tracking import (
     TrackingResult,
 )
 from .tolerant_search import SearchResult
-from .word_search import load_words
+from .word_search import load_words, normalize_word
 
 # Each attempt reads four rotations. Space retries like default TRACK reads,
 # independently of any faster recognition cadence selected by the caller.
@@ -190,13 +190,13 @@ class LiveSolver:
 
     def __init__(
         self,
-        words: tuple[str, ...] | list[str],
+        words: tuple[str, ...] | list[str] | str | Path | None,
         *,
         config: LiveSolverConfig | None = None,
         reader: FeatureLetterReader | None = None,
     ) -> None:
-        normalized_words = load_words(words) if isinstance(words, (str, Path)) else tuple(words)
-        if not normalized_words:
+        normalized_words = load_words(words) if isinstance(words, (str, Path)) else tuple(words or ())
+        if words is not None and not normalized_words:
             raise ValueError("words must contain at least one searchable word")
         self.words = tuple(normalized_words)
         self.config = config if config is not None else LiveSolverConfig()
@@ -224,7 +224,7 @@ class LiveSolver:
         self.replacement_detector = PuzzleReplacementDetector(
             self.config.replacement_config,
         )
-        self.reader = reader or FeatureLetterReader(hole_weight=0.05, aspect_weight=0.0)
+        self.reader = reader or FeatureLetterReader(hole_weight=0.05, d_stem_weight=0.09)
 
         self.frame_count = 0
         self._last_frame_id = -1
@@ -270,6 +270,16 @@ class LiveSolver:
         self._start_session("manual_reset")
         self._puzzle_generation += 1
         self._update_result_revision(False, None, None)
+
+    def set_words(self, words: tuple[str, ...] | None) -> None:
+        """Supply scanned words, or clear them to wait for the next printed list."""
+        normalized = tuple(dict.fromkeys(normalize_word(word) for word in (words or ())))
+        if normalized == self.words:
+            return
+        had_words = bool(self.words)
+        self.words = normalized
+        if had_words:
+            self.reset()
 
     def _start_session(self, reason: str) -> None:
         self._tracking_result = None
@@ -435,7 +445,9 @@ class LiveSolver:
         interval = (self.config.track_recognition_interval_frames if tracking
                     else self.config.recognition_interval_frames)
         scheduled = self.frame_count - self._last_recognition_frame >= interval
-        if self._orientation_angle is None:
+        if not self.words:
+            need_cells = False
+        elif self._orientation_angle is None:
             need_cells = self.frame_count >= self._next_orientation_frame
         else:
             need_cells = scheduled or check_due or verify_due
@@ -458,6 +470,8 @@ class LiveSolver:
             self.state_machine.observe_frame_quality(stable=stable, sharp=quality.sharp)
             if not self.state_machine.ready_for_recognition:
                 return ""
+        if not self.words:
+            return "waiting for printed word list"
         if raw_map is None or not quality.recognition_eligible:
             return ""
         if board is None:

@@ -27,6 +27,17 @@ def shape_features(glyph: Glyph) -> ShapeFeatures:
     return ShapeFeatures(holes, float(glyph.aspect_ratio))
 
 
+def _has_straight_left_stem(glyph: Glyph) -> bool:
+    """Distinguish a vertical D stem from the curved left side of an O."""
+    ink = (glyph.image >= 128).astype(np.uint8)
+    x, y, width, height = cv2.boundingRect(ink)
+    if height < 8 or width < 4:
+        return False
+    band = ink[y:y + height, x:x + max(1, round(.15 * width))]
+    ends = max(1, round(.20 * height))
+    return bool(band.mean() >= .65 and band[:ends].mean() >= .40 and band[-ends:].mean() >= .40)
+
+
 class FeatureLetterReader(LetterReader):
     """Template NCC reader with optional geometric penalties.
 
@@ -42,16 +53,21 @@ class FeatureLetterReader(LetterReader):
         self,
         hole_weight: float = 0.05,
         aspect_weight: float = 0.0,
+        *,
+        d_stem_weight: float = 0.0,
     ):
         if not (0 <= hole_weight <= 1):
             raise ValueError("hole_weight must be in [0,1]")
         if not (0 <= aspect_weight <= 1):
             raise ValueError("aspect_weight must be in [0,1]")
+        if not (0 <= d_stem_weight <= 1):
+            raise ValueError("d_stem_weight must be in [0,1]")
 
         super().__init__()
 
         self.hole_weight = float(hole_weight)
         self.aspect_weight = float(aspect_weight)
+        self.d_stem_weight = float(d_stem_weight)
 
         features = [shape_features(template.glyph) for template in self.templates]
         self._holes = np.array([feature.holes for feature in features])
@@ -96,6 +112,14 @@ class FeatureLetterReader(LetterReader):
             scores[:, indices].max(axis=1)
             for indices in self._indices.values()
         ])
+
+        if self.d_stem_weight:
+            d, o = ALPHABET.index("D"), ALPHABET.index("O")
+            top = pooled.argmax(axis=1)
+            near_ties = ((top == d) | (top == o)) & (np.abs(pooled[:, d] - pooled[:, o]) <= .035)
+            for j in np.flatnonzero(near_ties):
+                if _has_straight_left_stem(glyphs[valid[j]]):
+                    pooled[j, o] = max(0.0, pooled[j, o] - self.d_stem_weight)
 
         for j, i in enumerate(valid):
             order = np.argsort(-pooled[j], kind="stable")[:3]

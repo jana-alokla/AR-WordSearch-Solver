@@ -29,7 +29,10 @@ def scene(result, kind="clean"):
     frame = cv2.warpPerspective(PAPER, h, size, borderValue=(75, 75, 75))
     labels = np.zeros(PAPER.shape[:2], np.uint8)
     color = (65, 128, 207)
-    if kind == "pen":
+    if kind in ("short_pen", "short_color"):
+        cv2.line(labels, (87, 90), (102, 100), 255, 8)
+        color = (26, 26, 26) if kind == "short_pen" else (50, 150, 230)
+    elif kind == "pen":
         cv2.line(labels, (80, 35), (375, 427), 255, 12)
         color = (26, 26, 26)
     elif kind in ("stroke", "weak"):
@@ -68,6 +71,14 @@ def scores(mask, truth):
     overlap = cv2.countNonZero(cv2.bitwise_and(mask, truth))
     predicted, actual = cv2.countNonZero(mask), cv2.countNonZero(truth)
     return overlap / max(1, predicted), overlap / actual, overlap / (predicted + actual - overlap)
+
+
+def deform_print(xx, yy, amplitude):
+    """Displace the printed letters while keeping the page corners fixed."""
+    dx = amplitude * np.sin(np.pi * xx / 575) * np.sin(2 * np.pi * yy / 479)
+    dy = amplitude * np.sin(np.pi * yy / 479) * np.sin(2 * np.pi * xx / 575)
+    return cv2.remap(PAPER, xx + dx, yy + dy, cv2.INTER_LINEAR,
+                     borderMode=cv2.BORDER_REPLICATE)
 
 
 class TestBoardOcclusion(unittest.TestCase):
@@ -157,6 +168,127 @@ class TestBoardOcclusion(unittest.TestCase):
                               (frame, observation(2, TILT + [1, -1]))):
             mask = self.detector.update(image, result).mask
             self.assertLess(cv2.countNonZero(mask), .005 * cv2.countNonZero(board))
+
+    def test_registration_drift_on_clear_board_preserves_overlay(self):
+        raw = observation(1, TILT)
+        frame, _, board = scene(raw)
+        poses = (TILT + [4, -4], TILT + [8, -8],
+                 TILT + [[0, 0], [0, 0], [12, -12], [0, 0]])
+        for i, corners in enumerate(poses, 2):
+            with self.subTest(corners=corners):
+                shifted = observation(i, corners)
+                result = self.detector.update(frame, shifted)
+                self.assertIsNotNone(result.mask)
+                self.assertLess(cv2.countNonZero(result.mask), .005 * cv2.countNonZero(board))
+                layer = CanonicalOverlayRenderer().render(shifted)
+                ar = project_and_composite(frame, layer, shifted)
+                stroke = np.any(ar != frame, axis=2)
+                self.assertGreater(stroke.sum(), 1000)
+                self.assertLess(np.count_nonzero(stroke & (result.mask != 0)), .005 * stroke.sum())
+
+    def test_local_deformation_does_not_hide_clear_print_or_real_objects(self):
+        raw = observation(1, TILT)
+        _, _, board = scene(raw)
+        yy, xx = np.indices(PAPER.shape[:2], dtype=np.float32)
+        # Shift the printed locations smoothly within the page, while keeping
+        # the outer corners fixed. The true foreground is added independently.
+        for amplitude, shade in ((6, 0), (9, 0), (9, 65)):
+            paper = deform_print(xx, yy, amplitude)
+            # Darken one side smoothly, as when a tilted sheet catches less light.
+            shadow = np.clip(1 - xx / 500 + .2 * np.sin(np.pi * yy / 479), 0, 1)
+            gain = 1 - (shade / 220) * shadow
+            paper = np.rint(paper * gain[:, :, None]).astype(np.uint8)
+            clear = cv2.warpPerspective(paper, raw.board_to_frame_homography,
+                                        (1280, 720), borderValue=(75, 75, 75))
+            with self.subTest(amplitude=amplitude, shade=shade, kind="clear"):
+                finding = self.detector.update(clear, raw)
+                self.assertIsNotNone(finding.mask)
+                self.assertLess(cv2.countNonZero(finding.mask), .01 * cv2.countNonZero(board))
+            for kind in ("weak", "rounded", "pen", "color"):
+                with self.subTest(amplitude=amplitude, shade=shade, kind=kind):
+                    frame, truth, _ = scene(raw, kind)
+                    covered = clear.copy()
+                    covered[truth != 0] = frame[truth != 0]
+                    finding = self.detector.update(covered, raw)
+                    self.assertEqual(finding.status, "foreground")
+                    precision, recall, iou = scores(finding.mask, truth)
+                    self.assertGreater(precision, .75)
+                    self.assertGreater(recall, .85)
+                    self.assertGreater(iou, .70)
+
+    def test_registration_drift_preserves_real_occluders(self):
+        raw = observation(1, TILT)
+        shifted = observation(2, TILT + [8, -8])
+        for kind in ("weak", "pen", "color"):
+            with self.subTest(kind=kind):
+                frame, truth, _ = scene(raw, kind)
+                result = self.detector.update(frame, shifted)
+                self.assertEqual(result.status, "foreground")
+                precision, recall, iou = scores(result.mask, truth)
+                self.assertGreater(precision, .75)
+                self.assertGreater(recall, .85)
+                self.assertGreater(iou, .70)
+
+    def test_reflection_on_bent_paper_preserves_print_and_detects_objects(self):
+        raw = observation(1, TILT)
+        yy, xx = np.indices(PAPER.shape[:2], dtype=np.float32)
+        paper = deform_print(xx, yy, 9)
+        reflection = .7 * np.exp(-.5 * ((xx - 175) / 96) ** 2 - .5 * ((yy - 130) / 75) ** 2)
+        paper = np.rint(paper + reflection[:, :, None] * (255 - paper)).astype(np.uint8)
+        clear = cv2.warpPerspective(paper, raw.board_to_frame_homography,
+                                    (1280, 720), borderValue=(75, 75, 75))
+        finding = self.detector.update(clear, raw)
+        self.assertEqual(finding.status, "clear")
+        layer = CanonicalOverlayRenderer().render(raw)
+        ar = project_and_composite(clear, layer, raw)
+        np.testing.assert_array_equal(apply_occlusion(clear, ar, finding.mask), ar)
+
+        for kind in ("pale", "pen", "rounded"):
+            with self.subTest(kind=kind):
+                frame, truth, _ = scene(raw, kind)
+                covered = clear.copy()
+                covered[truth != 0] = frame[truth != 0]
+                finding = self.detector.update(covered, raw)
+                self.assertEqual(finding.status, "foreground")
+                precision, recall, iou = scores(finding.mask, truth)
+                self.assertGreater(precision, .70)
+                self.assertGreater(recall, .88)
+                self.assertGreater(iou, .65)
+
+    def test_strong_overexposure_preserves_alignment_to_the_visible_print(self):
+        raw = observation(1, TILT)
+        _, _, board = scene(raw)
+        yy, xx = np.indices(PAPER.shape[:2], dtype=np.float32)
+        paper = deform_print(xx, yy, 9).astype(np.float32)
+        for glare in (.55, .70, .85):
+            with self.subTest(glare=glare):
+                bright = np.rint(paper + glare * (255 - paper)).astype(np.uint8)
+                frame = cv2.warpPerspective(bright, raw.board_to_frame_homography,
+                                            (1280, 720), borderValue=(75, 75, 75))
+                finding = self.detector.update(frame, raw)
+                self.assertIsNotNone(finding.mask)
+                self.assertLess(cv2.countNonZero(finding.mask), .02 * cv2.countNonZero(board))
+                for kind in ("pen", "pale"):
+                    with self.subTest(kind=kind):
+                        cover, truth, _ = scene(raw, kind)
+                        covered = frame.copy()
+                        covered[truth != 0] = cover[truth != 0]
+                        finding = self.detector.update(covered, raw)
+                        self.assertEqual(finding.status, "foreground")
+                        _, recall, iou = scores(finding.mask, truth)
+                        self.assertGreater(recall, .88)
+                        self.assertGreater(iou, .40)
+
+    def test_isolated_small_pen_and_colored_marks_remain_foreground(self):
+        raw = observation(1, TILT)
+        for kind in ("short_pen", "short_color"):
+            with self.subTest(kind=kind):
+                frame, truth, _ = scene(raw, kind)
+                finding = self.detector.update(frame, raw)
+                self.assertEqual(finding.status, "foreground")
+                _, recall, iou = scores(finding.mask, truth)
+                self.assertGreater(recall, .95)
+                self.assertGreater(iou, .60)
 
     def test_repeated_foreground_and_revision_do_not_train_reference(self):
         raw = observation(1, TILT)

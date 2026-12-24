@@ -93,6 +93,7 @@ class TemporalMatrixCommitConfig:
     correction_confirmations: int = 3
     min_letter_confidence: float = 0.65
     min_letter_margin: float = 0.05
+    unanimous_min_letter_margin: float | None = None
 
     def __post_init__(self) -> None:
         if type(self.correction_confirmations) is not int or self.correction_confirmations < 1:
@@ -102,6 +103,12 @@ class TemporalMatrixCommitConfig:
             if (isinstance(value, bool) or not isinstance(value, Real)
                     or not math.isfinite(float(value)) or not 0 <= value <= 1):
                 raise ValueError(f"{name} must be in [0,1]")
+        margin = self.unanimous_min_letter_margin
+        if margin is not None and (
+            isinstance(margin, bool) or not isinstance(margin, Real)
+            or not math.isfinite(float(margin)) or not 0 <= margin <= self.min_letter_margin
+        ):
+            raise ValueError("unanimous_min_letter_margin must be between zero and min_letter_margin")
 
 
 @dataclass(frozen=True)
@@ -245,7 +252,8 @@ class TemporalMatrixCommitter:
                 if committed == "?":
                     reading = consensus.consensus_readings[r][c]
                 if not self._reliable(reading):
-                    continue
+                    if committed == "?" or not self._unanimous_correction(consensus, r, c, reading):
+                        continue
                 if reading.letter != committed:
                     if committed != "?":
                         count = count + 1 if previous == reading.letter else 1
@@ -260,10 +268,28 @@ class TemporalMatrixCommitter:
         self._support = tuple(tuple(row) for row in support)
         return changed
 
-    def _reliable(self, reading: LetterReading | None) -> bool:
+    def _unanimous_correction(self, consensus: TemporalVotingResult, row: int, col: int,
+                              reading: LetterReading | None) -> bool:
+        margin = self.config.unanimous_min_letter_margin
+        cell = consensus.cells[row][col]
+        if (margin is None or reading is None or cell.letter != reading.letter
+                or cell.agreement != 1.0 or cell.vote_count != consensus.accepted_observations
+                or consensus.accepted_observations < 5):
+            return False
+        # A close template match can eventually correct an old character when
+        # every recent observation backs the same strongly matching letter.
+        threshold = max(.87, self.config.min_letter_confidence)
+        voted = consensus.consensus_readings[row][col]
+        return (self._reliable(reading, margin=margin, confidence=threshold)
+                and self._reliable(voted, margin=margin, confidence=threshold))
+
+    def _reliable(self, reading: LetterReading | None, *, margin: float | None = None,
+                  confidence: float | None = None) -> bool:
+        threshold = self.config.min_letter_confidence if confidence is None else confidence
+        min_margin = self.config.min_letter_margin if margin is None else margin
         if (not isinstance(reading, LetterReading)
                 or reading.letter not in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-                or reading.confidence < self.config.min_letter_confidence):
+                or reading.confidence < threshold):
             return False
         scores = {
             candidate.letter: float(candidate.score)
@@ -277,7 +303,7 @@ class TemporalMatrixCommitter:
             if letter != reading.letter
         ]
         return not alternatives or (
-            primary_score - max(alternatives) >= self.config.min_letter_margin
+            primary_score - max(alternatives) >= min_margin
         )
 
 class TemporalLetterVoter:

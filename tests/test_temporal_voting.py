@@ -394,6 +394,25 @@ class TestTemporalMatrixCommitter(unittest.TestCase):
         self.assertTrue(evidence)
         self.assertEqual(evidence[0].letter, "B")
 
+    def test_strong_close_read_can_correct_after_unanimous_votes(self):
+        voter = TemporalLetterVoter()
+        committer = TemporalMatrixCommitter(
+            TemporalMatrixCommitConfig(unanimous_min_letter_margin=.02)
+        )
+        original = matrix("G")
+        corrected = ((reading("C", (("C", .92), ("G", .89))), *original[0][1:]), *original[1:])
+        for frame_id in range(1, 13):
+            readings = original if frame_id <= 5 else corrected
+            consensus = voter.observe(frame_id, readings, quality(), puzzle_generation=PUZZLE,
+                                      orientation_angle=0, orientation_resolved=True,
+                                      canonical_geometry_id=GEOMETRY)
+            result = committer.observe(consensus, readings, frame_id=frame_id,
+                                       context=(PUZZLE, GEOMETRY))
+            if 5 <= frame_id <= 11:
+                self.assertEqual(result.committed_matrix[0][0], "G")
+        self.assertEqual(result.committed_matrix[0][0], "C")
+        self.assertEqual(result.changed_cell_count, 1)
+
     def test_unknown_interrupts_a_correction_confirmation_run(self):
         consensus = self.ready_consensus("A")
         self.observe(5, consensus, "A")

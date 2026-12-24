@@ -44,12 +44,19 @@ def _strip(gray: np.ndarray, corners: np.ndarray) -> tuple[np.ndarray, np.ndarra
 
 
 def _rows(boxes: list[_GlyphBox]) -> list[list[_GlyphBox]]:
+    """Follow a curved baseline without splitting the ends of a printed word."""
     rows: list[list[_GlyphBox]] = []
     for box in sorted(boxes, key=lambda item: item.bottom):
-        if rows and abs(box.bottom - np.median([item.bottom for item in rows[-1]])) <= .28 * box.height:
-            rows[-1].append(box)
-        else:
-            rows.append([box])
+        if rows:
+            row = rows[-1]
+            # Compare consecutive baselines. Bound the total drift so that
+            # stray components between two lines cannot join them together.
+            height = min(box.height, row[-1].height)
+            if (box.bottom - row[-1].bottom <= .35 * height
+                    and box.bottom - row[0].bottom <= .9 * height):
+                row.append(box)
+                continue
+        rows.append([box])
     return [sorted(row, key=lambda item: item.x) for row in rows if len(row) >= 2]
 
 
@@ -102,7 +109,16 @@ def _printed_letter(ink: np.ndarray, reading: LetterReading) -> str:
         return "I"
     close = {c.letter for c in reading.candidates if reading.confidence - c.score <= .075}
     if letter == "O" and "D" in close and ink[:, :max(1, round(.12 * w))].mean() > .62:
-        return "D"
+        letter = "D"
+    if letter == "D" and "B" in close:
+        # Blur can break the middle stroke of B, merging its two holes.
+        # Look for the remaining stroke between two lighter bands inside the glyph.
+        interior = ink[:, round(.23 * w):round(.77 * w)].mean(axis=1)
+        upper = interior[round(.22 * h):round(.37 * h)].mean()
+        middle = interior[round(.39 * h):round(.60 * h)].max()
+        lower = interior[round(.63 * h):round(.78 * h)].mean()
+        if middle - max(upper, lower) >= .30:
+            return "B"
     if letter in ("C", "G") and {"C", "G"} <= close:
         spur = ink[round(.48 * h):round(.69 * h), round(.52 * w):round(.90 * w)]
         if spur.size:
@@ -122,7 +138,7 @@ class PrintedWordListReader:
 
     def _read_strip(self, gray: np.ndarray) -> tuple[tuple[str, ...], float, int]:
         ink = cv2.adaptiveThreshold(gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
-                                    cv2.THRESH_BINARY_INV, 41, 8)
+                                    cv2.THRESH_BINARY_INV, 41, 6)
         _, labels, stats, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
         boxes = _glyph_boxes(labels, stats)
         # A strip with dense unstructured detail is unlikely to contain the list.

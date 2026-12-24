@@ -78,8 +78,23 @@ def _composite(output: np.ndarray, warped: np.ndarray) -> None:
     cv2.add(region, color, dst=region)
 
 
+def project_occluded_cells(raw: LiveFrameResult) -> np.ndarray | None:
+    """Map covered cells with the measured pose, independent of display smoothing."""
+    cells = raw.occluded_cells
+    if (not raw.results_trusted or not raw.tracking_valid or cells is None
+            or not cells.any() or raw.board_to_frame_homography is None):
+        return None
+    size = raw.canonical_cell_size_px
+    board = cv2.resize(cells.astype(np.uint8), (raw.canonical_cols * size, raw.canonical_rows * size),
+                       interpolation=cv2.INTER_NEAREST)
+    projected = cv2.warpPerspective(board, raw.board_to_frame_homography,
+                                    (raw.image_width, raw.image_height), flags=cv2.INTER_NEAREST)
+    return projected.astype(bool)
+
+
 def project_and_composite(frame: np.ndarray, overlay: np.ndarray | None,
-                          result: LiveFrameResult, *, mirror: bool = False) -> np.ndarray:
+                          result: LiveFrameResult, *, mirror: bool = False,
+                          blocked_pixels: np.ndarray | None = None) -> np.ndarray:
     """Return a fresh BGR frame, optionally mirrored after compositing.
 
     Missing overlays and unusable results yield the clean frame. Malformed
@@ -106,6 +121,11 @@ def project_and_composite(frame: np.ndarray, overlay: np.ndarray | None,
         overlay, matrix, (width, height), flags=cv2.INTER_LINEAR,
         borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0, 0),
     )
+    if blocked_pixels is not None:
+        # Keep smoothing and bilinear interpolation from spilling onto a covered cell.
+        if blocked_pixels.shape != frame.shape[:2] or blocked_pixels.dtype != np.bool_:
+            raise ValueError("expected a frame-sized boolean pixel mask")
+        warped[blocked_pixels] = 0
     output = frame.copy()
     _composite(output, warped)
     if mirror:

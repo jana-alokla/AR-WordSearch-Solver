@@ -50,6 +50,13 @@ homography is applied.
   `S + (1-a)*D`, with 8-bit rounding. Crossings become more opaque and the
   later stroke contributes more color. Dense overlaps can reduce contrast.
 
+## Current frame visibility
+
+With the [current cell mask](T5_4_NOTES.md), each protected render starts
+from a transparent layer. The renderer clips stroke coverage over blocked
+cells before blending any color. This also applies to diagonal crossings
+and uncertain dots. Pass `protect=False` for the diagnostic unmasked layer.
+
 ## Validity and cache
 
 The renderer clears its single entry and returns `None` on tracking or trust
@@ -66,12 +73,12 @@ per letter, a matching start and one of the eight unit directions, or
 statuses must agree with the drawable paths. Missing and ambiguous words
 have no strokes.
 
-The key includes `puzzle_generation`, `result_revision`, canonical geometry,
+Only requests without a visibility mask reuse a layer. The key includes `puzzle_generation`, `result_revision`, canonical geometry,
 orientation, paths and configuration. Validation precedes each lookup.
 Changes trigger a rebuild, including after invalidation. Camera motion,
 frame ID and quality metrics do not enter the key.
 
-## Verification
+## Historical verification before visibility masking
 
 Windows, Python 3.12.10, OpenCV 4.14.0 and NumPy 2.5.5 in `.venv_cv`.
 
@@ -108,5 +115,4 @@ Skip projection when the layer or current `board_to_frame_homography` is
 absent. Otherwise warp all four channels together each frame, using linear
 interpolation and a transparent zero border. Composite onto BGR in floating
 point as `warped_bgr + (1 - warped_alpha/255) * frame_bgr`. The stored color
-already includes alpha. Projection, pose smoothing, occlusion handling,
-camera integration and the GUI remain outside T5.1.
+already includes alpha. For the current display pipeline see [T5.4](T5_4_NOTES.md).

@@ -16,12 +16,11 @@ import numpy as np
 
 from .hud import HudConfig, render_hud
 from .live_solver import LiveFrameResult, LiveSolver, LiveSolverConfig
-from .occlusion import BoardOcclusionDetector, OcclusionResult, apply_occlusion
 from .overlay import CanonicalOverlayRenderer
 from .perspective import transform_points
 from .pose_smoothing import DisplayPoseSmoother, _board_corners
 from .printed_words import PrintedWordListReader
-from .projection import project_and_composite
+from .projection import project_and_composite, project_occluded_cells
 from .sources import VideoSource
 from .temporal_voting import TemporalMatrixCommitConfig
 from .word_search import load_words
@@ -64,24 +63,20 @@ def _draw_debug(view: np.ndarray, raw: LiveFrameResult, pose: LiveFrameResult,
 
 def _compose(
     frame: np.ndarray, raw: LiveFrameResult, pose: LiveFrameResult, overlay: np.ndarray | None,
-    finding: OcclusionResult, words: tuple[str, ...], config: HudConfig, *,
-    reference_available: bool, fps: float | None, mirror: bool, debug: bool, show_mask: bool,
+    words: tuple[str, ...], config: HudConfig, *,
+    fps: float | None, mirror: bool, debug: bool, show_mask: bool,
     display_width: int,
 ) -> np.ndarray:
-    if config.protection and finding.mask is None:
-        view = frame.copy()
-    else:
-        view = project_and_composite(frame, overlay, pose)
-        if config.protection and finding.status == "foreground":
-            view = apply_occlusion(frame, view, finding.mask)
-    if show_mask and finding.status == "foreground" and finding.mask is not None:
-        view[finding.mask != 0] = (0, 0, 255)
+    mask = project_occluded_cells(raw) if config.protection or show_mask else None
+    view = project_and_composite(frame, overlay, pose,
+                                 blocked_pixels=mask if config.protection else None)
+    if show_mask and mask is not None:
+        view[mask] = (0, 0, 255)
     if mirror:
         cv2.flip(view, 1, dst=view)
     if debug:
         _draw_debug(view, raw, pose, mirror=mirror)
-    display = render_hud(view, raw, words, fps=fps, config=config,
-                         reference_available=reference_available, occlusion=finding)
+    display = render_hud(view, raw, words, fps=fps, config=config)
     if display_width and display.shape[1] > display_width:
         height = max(1, round(display.shape[0] * display_width / display.shape[1]))
         display = cv2.resize(display, (display_width, height), interpolation=cv2.INTER_AREA)
@@ -106,7 +101,7 @@ def _load_corner_truth(path: Path | None) -> dict[int, np.ndarray]:
 
 
 def _save_snapshot(directory: Path, frame: np.ndarray, display: np.ndarray,
-                   raw: LiveFrameResult, pose: LiveFrameResult, finding: OcclusionResult) -> Path:
+                   raw: LiveFrameResult, pose: LiveFrameResult) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     stem = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     for name, image in (("original", frame), ("ar", display)):
@@ -124,7 +119,10 @@ def _save_snapshot(directory: Path, frame: np.ndarray, display: np.ndarray,
         "consensus_matrix": raw.consensus_matrix,
         "last_read_matrix": raw.raw_letter_matrix,
         "stage_timings_ms": raw.stage_timings_ms,
-        "occlusion": finding.status,
+        "occlusion": raw.occlusion_status,
+        "occluded_cells": np.argwhere(raw.occluded_cells).tolist() if raw.occluded_cells is not None else [],
+        "solver_status": raw.status,
+        "replacement_status": raw.replacement_status,
         "display_corners_xy": projected.tolist() if projected is not None else None,
     }
     path = directory / f"{stem}_metadata.json"
@@ -143,6 +141,8 @@ def run(args: argparse.Namespace) -> dict:
     words = load_words(args.words) if args.words is not None else None
     solver = LiveSolver(words, config=LiveSolverConfig(
         sharpness_threshold=args.sharpness_threshold,
+        detection_interval_frames=1, track_recognition_interval_frames=1,
+        replacement_check_interval_frames=1, replacement_verification_interval_frames=1,
         matrix_commit_config=TemporalMatrixCommitConfig(unanimous_min_letter_margin=.02),
     ))
     list_reader = PrintedWordListReader(solver.reader) if words is None else None
@@ -150,7 +150,6 @@ def run(args: argparse.Namespace) -> dict:
     scans: deque[tuple[str, ...]] = deque(maxlen=4)
     next_scan = 0
     word_generation = None
-    detector = BoardOcclusionDetector()
     renderer = CanonicalOverlayRenderer()
     smoother = DisplayPoseSmoother()
     truth = _load_corner_truth(args.corner_truth)
@@ -213,8 +212,6 @@ def run(args: argparse.Namespace) -> dict:
                         print(f"Capture size: {size[0]} x {size[1]}", flush=True)
                         sizes.add(size)
                     trusted_frames += raw.results_trusted
-                    finding = detector.update(frame, raw)
-                    overlay = renderer.render(raw)
                     pose = smoother.update(raw) if hud.smoothing else raw
                     if raw.frame_id in truth:
                         projected = _projected_corners(pose)
@@ -222,9 +219,9 @@ def run(args: argparse.Namespace) -> dict:
                             corner_errors.extend(np.linalg.norm(projected - truth[raw.frame_id], axis=1))
 
                 if fresh or redraw:
+                    overlay = renderer.render(raw, protect=hud.protection)
                     display = _compose(
-                        frame, raw, pose, overlay, finding, words, hud,
-                        reference_available=detector.reference_available,
+                        frame, raw, pose, overlay, words, hud,
                         fps=median(recent) if recent else None, mirror=args.mirror,
                         debug=debug, show_mask=show_mask, display_width=args.display_width,
                     )
@@ -237,7 +234,7 @@ def run(args: argparse.Namespace) -> dict:
                     rate = 1 / duration
                     rates.append(rate)
                     recent.append(rate)
-                    if hud.protection and finding.mask is not None:
+                    if hud.protection and raw.results_trusted and raw.occluded_cells is not None:
                         protected_rates.append(rate)
                     if args.max_frames and len(rates) >= args.max_frames:
                         break
@@ -249,13 +246,6 @@ def run(args: argparse.Namespace) -> dict:
                 redraw = True
                 if key == ord(" "):
                     hud = replace(hud, paused=not hud.paused)
-                elif key in (ord("b"), ord("B")):
-                    if detector.capture_reference(frame, raw):
-                        print("Reference captured", flush=True)
-                        if hud.paused:
-                            finding = detector.update(frame, raw)
-                    else:
-                        print("Reference rejected. Keep the whole board steady and in view.", flush=True)
                 elif key in (ord("s"), ord("S")):
                     hud = replace(hud, smoothing=not hud.smoothing)
                     smoother.reset()
@@ -268,7 +258,7 @@ def run(args: argparse.Namespace) -> dict:
                     debug = not debug
                 elif key in (ord("p"), ord("P")):
                     try:
-                        path = _save_snapshot(args.snapshots, frame, display, raw, pose, finding)
+                        path = _save_snapshot(args.snapshots, frame, display, raw, pose)
                         print(f"Saved snapshot: {path}", flush=True)
                     except (OSError, cv2.error) as exc:
                         print(f"Snapshot failed: {exc}", flush=True)
@@ -280,7 +270,6 @@ def run(args: argparse.Namespace) -> dict:
                         solver.reset()
                     scans.clear()
                     next_scan, word_generation = 0, None
-                    detector.reset()
                     renderer.reset()
                     smoother.reset()
                     recent.clear()
@@ -353,4 +342,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    # Small per-cell operations cost more to dispatch across large thread pools.
+    cv2.setNumThreads(min(4, cv2.getNumThreads()))
     raise SystemExit(main())

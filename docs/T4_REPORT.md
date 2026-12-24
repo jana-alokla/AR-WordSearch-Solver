@@ -1,5 +1,10 @@
 # T4 Technical Report
 
+> This report records the original T4 experiments. The integrated app now
+> uses current-frame cell visibility, local contrast for optical flow, a
+> 15 x 15 tracking window and letter-only replacement checks. See
+> [the current pipeline](T5_4_NOTES.md) for the updated behavior.
+
 ## Scope and evidence
 
 T4 adds a headless streaming solver around the existing T1–T3 pipeline. It maintains a detected planar puzzle through camera motion, decides when a frame is suitable for recognition, stabilizes per-cell letters over time, caches exact/tolerant word-search results, and detects likely puzzle replacement. T4 exposes canonical paths and current 2D homographies for the next integration stage; it does not draw the final AR overlay.

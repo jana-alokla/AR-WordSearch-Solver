@@ -16,10 +16,11 @@ from .grid_detection import detect_grid
 from .grid_size import GridSizeResult, rectify_square_cells
 from .letter_features import FeatureLetterReader
 from .letter_reader import LetterReading
-from .lighting import LIGHTING_METHODS, normalize_recognition_image
+from .lighting import LIGHTING_METHODS, normalize_recognition_image, tracking_texture
+from .occlusion import detect_occluded_cells
 from .orientation import detect_orientation, rotate_cell_map, rotation_matrix
 from .perspective import warp_grid
-from .preprocessing import process_frame
+from .preprocessing import apply_clahe
 from .puzzle_replacement import (
     PuzzleReplacementConfig,
     PuzzleReplacementDetector,
@@ -177,6 +178,15 @@ class LiveFrameResult:
     canonical_board_width_px: int | None = None
     canonical_board_height_px: int | None = None
     result_revision: int = 0
+    occluded_cells: np.ndarray | None = None
+
+    @property
+    def occlusion_status(self) -> str:
+        cells = self.occluded_cells
+        if (not self.results_trusted or not self.tracking_valid or not isinstance(cells, np.ndarray)
+                or cells.dtype != np.bool_ or cells.shape != (self.canonical_rows, self.canonical_cols)):
+            return "invalid_result"
+        return "foreground" if cells.any() else "clear"
 
 
 @dataclass(frozen=True)
@@ -325,12 +335,14 @@ class LiveSolver:
         previous_timestamp = self._last_timestamp
         self._last_timestamp = now
         self.frame_count += 1
+        self._occluded_cells = None
         height, width = frame.shape[:2]
         stages = {
             "tracking_ms": 0.0,
             "full_detection_ms": 0.0,
             "reanchor_ms": 0.0,
             "warp_ms": 0.0,
+            "occlusion_ms": 0.0,
             "quality_gate_ms": 0.0,
             "orientation_ms": 0.0,
             "recognition_ms": 0.0,
@@ -345,13 +357,27 @@ class LiveSolver:
         state_at_start = self.state
         self._motion_metrics = {}
         tracking_active = self.state_machine.grid_trusted and self.tracker.tracking_valid
+        detection_attempted = (
+            self.state is SolverState.LOCK
+            or self.frame_count - self._last_detection_frame >= self.config.detection_interval_frames
+        )
+        detection = None
+        if detection_attempted:
+            stage_started = time.perf_counter()
+            detection = self._run_detection(frame)
+            stages["full_detection_ms"] = (time.perf_counter() - stage_started) * 1000
         if tracking_active:
             previous_tracked_corners = self._last_physical_tracked_corners
             self._counters["tracking_update_attempts"] += 1
             stage_started = time.perf_counter()
-            tracking_result = self.tracker.update(
-                cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY),
-            )
+            # Start LK near the detected letters. Without a motion estimate a
+            # fast pan can produce a plausible match one or more cells away.
+            hint = None
+            if (detection is not None and self._base_grid is not None
+                    and (detection.grid.rows, detection.grid.cols)
+                    == (self._base_grid.rows, self._base_grid.cols)):
+                hint = detection.grid.inverse_homography @ self.tracker.frame_to_board_homography
+            tracking_result = self.tracker.update(tracking_texture(frame), motion_hint=hint)
             stages["tracking_ms"] = (time.perf_counter() - stage_started) * 1000
             self._tracking_result = tracking_result
             if not tracking_result.valid:
@@ -370,15 +396,12 @@ class LiveSolver:
                     tracking_result.board_corners_xy,
                 )
 
-        detection_attempted = (
-            self.state is SolverState.LOCK
-            or (tracking_active and self.state is SolverState.LOST)
-            or self.frame_count - self._last_detection_frame >= self.config.detection_interval_frames
-        )
-        if detection_attempted:
+        if tracking_active and self.state is SolverState.LOST and not detection_attempted:
+            detection_attempted = True
             stage_started = time.perf_counter()
             detection = self._run_detection(frame)
             stages["full_detection_ms"] = (time.perf_counter() - stage_started) * 1000
+        if detection_attempted:
             detection_succeeded = detection is not None
             self._last_detection_frame = self.frame_count
             if detection is None:
@@ -457,6 +480,12 @@ class LiveSolver:
             grid, raw_map, board = self._current_cell_maps(frame, need_cells=need_cells)
             stages["warp_ms"] = (time.perf_counter() - started) * 1000
             started = time.perf_counter()
+            if self.words and (self._orientation_angle is not None or raw_map is not None):
+                self._occluded_cells = detect_occluded_cells(grid.warped_grid, grid.rows, grid.cols)
+                if self._orientation_angle:
+                    self._occluded_cells = np.rot90(self._occluded_cells, -self._orientation_angle // 90)
+                stages["occlusion_ms"] = (time.perf_counter() - started) * 1000
+                started = time.perf_counter()
             quality = self._evaluate_quality(grid)
             self._quality_result = quality
             stages["quality_gate_ms"] = (time.perf_counter() - started) * 1000
@@ -478,12 +507,8 @@ class LiveSolver:
             return self._resolve_orientation(raw_map, stages)
 
         confirmed = False
-        if check_due:
-            confirmed = self._evaluate_replacement(board, stages)
-            # A periodic check can trigger verification on this same frame.
-            verify_due = self._replacement_suspected
-        if not confirmed and (scheduled or verify_due):
-            error, confirmed = self._read_board(board, stages, scheduled)
+        if scheduled or check_due or verify_due:
+            error, confirmed = self._read_board(board, stages, scheduled, check_due or verify_due)
             if error:
                 return error
         if confirmed:
@@ -518,14 +543,19 @@ class LiveSolver:
     def _run_detection(self, frame: np.ndarray) -> _Detection | None:
         self._counters["full_detection_attempts"] += 1
         try:
-            prep = process_frame(
-                frame, filter_name="none", detect_max_width=640,
-            )
-            corners = detect_grid(prep.downscaled, frame.shape)
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            scale = min(1., 640 / gray.shape[1])
+            for enhance in (False, True):
+                image = apply_clahe(gray) if enhance else gray
+                if scale < 1:
+                    image = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+                corners = detect_grid(image, frame.shape)
+                if corners is not None:
+                    break
             if corners is None:
                 self._last_detection_error = "grid_not_found"
                 return None
-            provisional = warp_grid(frame, corners)
+            provisional = warp_grid(frame, corners, previous_corners=self.tracker.board_corners_xy)
             # Keep the first accepted cell pitch across reanchors.
             pitch = self._base_grid.cell_size if self._base_grid else None
             grid = rectify_square_cells(frame, provisional, cell_size=pitch)
@@ -545,7 +575,7 @@ class LiveSolver:
         try:
             tracker = PlanarGridTracker(self.config.tracking_config)
             result = tracker.initialize(
-                cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY),
+                tracking_texture(frame),
                 detection.corners_xy,
                 detection.grid.homography,
             )
@@ -639,6 +669,21 @@ class LiveSolver:
         if distance is None or distance > self.config.reanchor_corner_tolerance_px:
             return False, "scheduled detection rejected: corner correspondence not trusted", 0.0
 
+        # A subpixel match confirms the existing pose. Keep its tracked points
+        # instead of re-seeding them on a moving hand in every matching frame.
+        if distance < .75:
+            self._last_reanchor_accepted = True
+            return True, "tracked geometry confirmed", 0.0
+
+        # A blurred border can move by several pixels relative to the print.
+        # Keep the validated feature pose during a fast sweep. Resume corner
+        # corrections when the motion drops below a quarter of a cell.
+        edges = np.linalg.norm(np.roll(tracked_corners, -1, axis=0) - tracked_corners, axis=1)
+        rows, cols = current_shape
+        pitch = np.mean(edges / (cols, rows, cols, rows))
+        if self._motion_metrics.get("corner", (0., 0.))[1] > .25 * pitch:
+            return False, "fast motion; retaining tracked print geometry", 0.0
+
         started = time.perf_counter()
         accepted = self._initialize_candidate_tracker(frame, detection)
         elapsed = (time.perf_counter() - started) * 1000
@@ -717,8 +762,9 @@ class LiveSolver:
             board = result.selected.cell_map
             self._canonical_cell_identity = ("detected-corner-order-v1", board.rows, board.cols)
             self._last_recognition_frame = self.frame_count
-            # The first vote cannot initialize a five-frame fingerprint reference.
-            self._consume_readings(result.selected.readings, None, stages)
+            if self._orientation_angle:
+                self._occluded_cells = np.rot90(self._occluded_cells, -self._orientation_angle // 90)
+            self._consume_readings(self._visible_readings(result.selected.readings), stages)
             return ""
         except (ValueError, cv2.error, np.linalg.LinAlgError) as exc:
             stages["orientation_ms"] = (time.perf_counter() - started) * 1000
@@ -726,38 +772,48 @@ class LiveSolver:
             return f"orientation failed: {self._orientation_reason}"
 
     def _read_board(
-        self, board: CellMap, stages: dict[str, float], scheduled: bool,
+        self, board: CellMap, stages: dict[str, float], scheduled: bool, check: bool,
     ) -> tuple[str, bool]:
         """Share one read between a scheduled vote and replacement verification."""
         verifying = self._replacement_suspected
-        self._last_recognition_frame = self.frame_count
+        if scheduled:
+            self._last_recognition_frame = self.frame_count
         started = time.perf_counter()
         try:
             prepared = self._prepare_recognition_map(board)
-            if verifying and not scheduled:
+            if verifying and check:
                 self._counters["replacement_verification_recognition_calls"] += 1
-            readings = self.reader.read_grid(prepared)
+            readings = self._visible_readings(self.reader.read_grid(prepared))
             stages["recognition_ms"] = (time.perf_counter() - started) * 1000
             self._counters["recognition_calls"] += 1
-            if verifying or self._pending_reference_matrix is not None:
+            if check:
                 # Check content before a potentially different board enters voting.
                 readings, rows, cols, error = self.voter._validate_readings(readings)
                 if error or (rows, cols) != (board.rows, board.cols):
                     raise ValueError(error or "verification grid shape mismatch")
-            if verifying:
-                self._last_letter_readings = readings
-                self._last_letter_reading_frame_id = self._last_frame_id
-                self._last_replacement_verification_frame = self.frame_count
-                if self._evaluate_replacement(board, stages, verification=True):
+                if verifying:
+                    self._last_replacement_verification_frame = self.frame_count
+                if self._evaluate_replacement(readings, stages, verification=verifying):
                     return "", True
-            if not self._replacement_suspected:
-                self._consume_readings(readings, board, stages)
+            if scheduled and not self._replacement_suspected:
+                self._consume_readings(readings, stages)
             return "", False
         except (ValueError, cv2.error, np.linalg.LinAlgError) as exc:
             stages["recognition_ms"] = (time.perf_counter() - started) * 1000
-            if verifying:
+            if verifying and check:
                 self._last_replacement_verification_frame = self.frame_count
             return f"recognition failed: {type(exc).__name__}: {exc}", False
+
+    def _visible_readings(
+        self, readings: tuple[tuple[LetterReading, ...], ...],
+    ) -> tuple[tuple[LetterReading, ...], ...]:
+        cells = self._occluded_cells
+        if cells is None or not cells.any():
+            return readings
+        unknown = LetterReading("?", 0., ())
+        return tuple(tuple(unknown if blocked else letter
+                           for letter, blocked in zip(row, mask, strict=True))
+                     for row, mask in zip(readings, cells, strict=True))
 
     def _prepare_recognition_map(self, cell_map: CellMap) -> CellMap:
         image = normalize_recognition_image(
@@ -768,13 +824,9 @@ class LiveSolver:
     def _consume_readings(
         self,
         readings: tuple[tuple[LetterReading, ...], ...],
-        current_map: CellMap | None,
         stages: dict[str, float],
     ) -> None:
         frame_id = self._last_frame_id
-        if (self._pending_reference_matrix is not None
-                and not self._reference_retry_matches(readings)):
-            return
         start = time.perf_counter()
         voting_result = self.voter.observe(
             frame_id,
@@ -791,7 +843,6 @@ class LiveSolver:
         if voting_result.rejection_reason is not None:
             return
         self._last_letter_readings = tuple(tuple(row) for row in readings)
-        self._last_letter_reading_frame_id = frame_id
         self._counters["accepted_voting_observations"] += 1
         if not voting_result.consensus_ready:
             return
@@ -827,18 +878,11 @@ class LiveSolver:
             if self.state is SolverState.TRACK:
                 self._replacement_confirmed_latched = False
         if (self.state is SolverState.TRACK and cache_result.cache_valid
-                and current_map is not None and not self.replacement_detector.reference_available):
-            self._initialize_replacement_reference_from_map(current_map, self._quality_result)
-
-    @staticmethod
-    def _cell_images(cell_map: CellMap) -> tuple[tuple[np.ndarray, ...], ...]:
-        image = cell_map.warped_grid
-        if image.ndim == 3:
-            image = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-        size = cell_map.cell_size
-        # Square cells tile the entire canonical image.
-        cells = image.reshape(cell_map.rows, size, cell_map.cols, size).swapaxes(1, 2)
-        return tuple(tuple(row) for row in cells)
+                and not self.replacement_detector.reference_available):
+            self._last_replacement_result = self.replacement_detector.initialize_letters(
+                self._last_cache_result.consensus_matrix)
+            self._counters["replacement_reference_initializations"] += 1
+            self._last_replacement_check_frame = self.frame_count
 
     def _replacement_verification_due(self) -> bool:
         if not self._replacement_suspected:
@@ -850,30 +894,17 @@ class LiveSolver:
         )
 
     def _evaluate_replacement(
-        self, current_map: CellMap, stages: dict[str, float], *,
-        verification: bool = False,
+        self, readings, stages: dict[str, float], *, verification: bool = False,
     ) -> bool:
         started = time.perf_counter()
-        letter_readings = self._fresh_letter_readings()
-        replacement = self.replacement_detector.observe(
-            self._cell_images(current_map),
-            quality=self._quality_result,
-            orientation_angle=self._orientation_angle or 0,
-            canonical_cell_identity=self._canonical_cell_identity,
-            letter_readings=letter_readings,
-            letter_observation_frame_id=(
-                self._last_letter_reading_frame_id if letter_readings is not None else None
-            ),
-            current_frame_id=self._last_frame_id,
-            max_letter_observation_age_frames=(
-                self.config.track_recognition_interval_frames
-            ),
+        replacement = self.replacement_detector.observe_letters(
+            readings, self._last_frame_id,
             reanchor_frame_id=self._last_reanchor_frame_id,
             reanchor_accepted=self._last_reanchor_accepted,
             reanchor_max_corner_displacement_px=(
                 self._last_reanchor_max_corner_displacement_px
             ),
-            canonical_correspondence_valid=self._canonical_cell_identity is not None,
+            canonical_cell_identity=self._canonical_cell_identity,
         )
         stages["replacement_ms"] += (time.perf_counter() - started) * 1000
         self._counters["replacement_check_calls"] += 1
@@ -904,42 +935,6 @@ class LiveSolver:
     @property
     def _replacement_suspected(self) -> bool:
         return self._suspicion_start is not None
-
-    def _reference_retry_matches(
-        self, readings: tuple[tuple[LetterReading, ...], ...],
-    ) -> bool:
-        # Check before committing corrections so a different board cannot
-        # gradually replace the letters used to authorize its own reference.
-        original = self._pending_reference_matrix
-        if original is None:
-            return False
-        detector = self.replacement_detector
-        comparable, changes = detector._letter_differences(original, readings)
-        total = len(original) * len(original[0])
-        return (
-            comparable / total >= detector.config.min_content_comparable_cell_fraction
-            and sum(changes) / comparable <= detector.config.max_content_unchanged_cell_fraction
-        )
-
-    def _initialize_replacement_reference_from_map(
-        self, current_map: CellMap, quality: FrameQualityResult,
-    ) -> None:
-        trusted_matrix = self._last_cache_result.consensus_matrix
-        result = self.replacement_detector.initialize_reference(
-            self._cell_images(current_map),
-            quality=quality,
-            trusted=True,
-            orientation_angle=self._orientation_angle,
-            canonical_cell_identity=self._canonical_cell_identity,
-            trusted_letter_matrix=trusted_matrix,
-        )
-        self._last_replacement_result = result
-        if result.status is ReplacementStatus.REFERENCE_INITIALIZED:
-            self._pending_reference_matrix = None
-            self._counters["replacement_reference_initializations"] += 1
-            self._last_replacement_check_frame = self.frame_count
-        elif self._pending_reference_matrix is None:
-            self._pending_reference_matrix = trusted_matrix
 
     def _handle_confirmed_replacement(self) -> None:
         self.cache.invalidate(CacheInvalidationReason.PUZZLE_REPLACED)
@@ -986,11 +981,9 @@ class LiveSolver:
         self._last_voting_result = None
         self._last_matrix_commit_result = None
         self._last_letter_readings = None
-        self._last_letter_reading_frame_id = None
         self._last_recognition_frame = self.frame_count
         self._suspicion_start = None
         self._last_replacement_verification_frame = None
-        self._pending_reference_matrix = None
         self._next_orientation_frame = 0
         self._orientation_angle = None
         self._orientation_reason = None
@@ -1106,6 +1099,7 @@ class LiveSolver:
             canonical_board_width_px=cols * size if size else None,
             canonical_board_height_px=rows * size if size else None,
             result_revision=self._result_revision,
+            occluded_cells=self._occluded_cells if rows is not None else None,
             status=status,
             message=message,
             image_width=width,
@@ -1224,13 +1218,3 @@ class LiveSolver:
             ),
             "replacement_verification_pending": self._replacement_suspected,
         }
-
-    def _fresh_letter_readings(
-        self,
-    ) -> tuple[tuple[LetterReading, ...], ...] | None:
-        if (self._last_letter_readings is None
-                or self._last_letter_reading_frame_id is None
-                or self._last_frame_id - self._last_letter_reading_frame_id
-                > self.config.track_recognition_interval_frames):
-            return None
-        return self._last_letter_readings

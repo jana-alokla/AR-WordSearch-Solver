@@ -8,7 +8,6 @@ import numpy as np
 
 from ar_wordsearch.hud import HudConfig, render_hud
 from ar_wordsearch.live_solver import LiveSolver
-from ar_wordsearch.occlusion import BoardOcclusionDetector, OcclusionResult, apply_occlusion
 from ar_wordsearch.overlay import CanonicalOverlayRenderer, word_bgr
 from ar_wordsearch.projection import project_and_composite
 from ar_wordsearch.result_cache import WordSearchResultCache
@@ -73,11 +72,11 @@ class TestHud(unittest.TestCase):
 
     def test_inputs_stay_unchanged(self):
         words = list(WORDS)
-        mask = np.zeros(self.frame.shape[:2], np.uint8)
-        mask[10:20] = 255
+        mask = np.zeros((10, 12), bool)
+        mask[3:5] = True
         before = mask.copy()
         matrix = self.raw.board_to_frame_homography.copy()
-        self.draw(words=words, occlusion=OcclusionResult("foreground", mask), config=MODES)
+        self.draw(replace(self.raw, occluded_cells=mask), words=words, config=MODES)
         np.testing.assert_array_equal(mask, before)
         np.testing.assert_array_equal(self.raw.board_to_frame_homography, matrix)
         self.assertEqual(words, list(WORDS))
@@ -205,43 +204,28 @@ class TestHud(unittest.TestCase):
                 self.assertEqual(self.labels[self.labels.index(name) + 1], "ON" if enabled else "OFF")
             self.assertNotIn("Space", self.labels)
         self.draw(config=MODES)
-        self.assertTrue({"B", "S", "O", "M", "R", "Space", "Q / Esc"} <= set(self.labels))
+        self.assertNotIn("B", self.labels)
+        self.assertNotIn("Reference", self.labels)
+        self.assertTrue({"S", "O", "M", "R", "Space", "Q / Esc"} <= set(self.labels))
 
-    def test_missing_masks_and_reference(self):
-        for status, reason in (("no_reference", "No reference"), ("invalid_result", "Board unavailable"),
-                               ("insufficient_view", "Too little visible"),
-                               ("excessive_change", "Too much change")):
-            ready = status in ("insufficient_view", "excessive_change")
-            self.draw(config=MODES, reference_available=ready, occlusion=OcclusionResult(status))
-            self.assertIn("Ready" if ready else "None", self.labels)
-            self.assertIn("None - " + reason, self.labels)
-            self.assertEqual(self.labels[self.labels.index("Occlusion") + 1], "ON")
-
-    def test_malformed_or_stale_mask_cannot_report_foreground(self):
-        for mask in (None, self.frame, self.frame[:10, :, 0], np.zeros((720, 1280), np.float32)):
-            self.draw(config=MODES, reference_available=True, occlusion=OcclusionResult("foreground", mask))
+    def test_invalid_or_stale_cells_cannot_report_foreground(self):
+        for cells in (None, self.frame, np.zeros((10, 12), np.uint8), np.ones((12, 10), bool)):
+            self.draw(replace(self.raw, occluded_cells=cells))
             self.assertIn("Unavailable", self.labels)
-        finding = OcclusionResult("foreground", np.full((720, 1280), 255, np.uint8))
-        self.draw(reference_available=False, occlusion=finding)
+        raw = replace(self.raw, occluded_cells=np.eye(10, 12, dtype=bool))
+        self.draw(replace(raw, results_trusted=False))
         self.assertIn("Unavailable", self.labels)
-        self.draw(replace(self.raw, results_trusted=False), reference_available=True, occlusion=finding)
-        self.assertIn("Unavailable", self.labels)
-        self.draw(reference_available=True, occlusion=finding)
+        self.draw(raw)
         self.assertIn("Foreground detected", self.labels)
-        self.assertEqual(self.labels[self.labels.index("Occlusion") + 1], "OFF")
+        self.assertEqual(self.labels[self.labels.index("Covered") + 1], "10")
 
     def test_actual_t5_composite_and_clear_mask(self):
-        detector = BoardOcclusionDetector()
-        self.assertTrue(detector.capture_reference(self.frame, self.raw))
-        finding = detector.update(self.frame, self.raw)
-        layer = CanonicalOverlayRenderer().render(self.raw)
-        ar = project_and_composite(self.frame, layer, self.raw)
-        self.frame = apply_occlusion(self.frame, ar, finding.mask)
+        raw = replace(self.raw, occluded_cells=np.zeros((10, 12), bool))
+        layer = CanonicalOverlayRenderer().render(raw)
+        self.frame = project_and_composite(self.frame, layer, raw)
         self.assertTrue(self.frame.any())
-        out = self.draw(config=MODES, reference_available=detector.reference_available,
-                        occlusion=finding)
-        np.testing.assert_array_equal(out[:, :1280], ar)
-        self.assertIn("Ready", self.labels)
+        out = self.draw(raw, config=MODES)
+        np.testing.assert_array_equal(out[:, :1280], self.frame)
         self.assertIn("Clear", self.labels)
 
 

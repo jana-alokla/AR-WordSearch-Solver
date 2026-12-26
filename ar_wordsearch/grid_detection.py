@@ -93,13 +93,19 @@ def layout_score(gray: np.ndarray, corners: np.ndarray) -> tuple[float, float, f
     best = (0., 0., 0.)
     # Alignment to a normalized lattice; occupancy penalizes text paragraphs
     # and frames containing titles/extra material rather than a full grid.
-    for rows in range(8, 17):
-        ys = pts[:, 1] * rows
-        for cols in range(8, 17):
-            xs = pts[:, 0] * cols
-            aligned = ((np.abs(xs - np.floor(xs) - .5) <= .28) &
-                       (np.abs(ys - np.floor(ys) - .5) <= .28))
-            cell_ids = np.floor(ys[aligned]).astype(int) * cols + np.floor(xs[aligned]).astype(int)
+    # Each axis alone must meet the joint alignment threshold. Evaluate
+    # the nine pitches once and skip impossible row/column combinations.
+    counts = np.arange(8, 17)
+    positions = pts[None, :, :] * counts[:, None, None]
+    indices = np.floor(positions).astype(int)
+    centered = np.abs(positions - indices - .5) <= .28
+    feasible = centered.mean(axis=1) >= .72
+    for r in np.flatnonzero(feasible[:, 1]):
+        rows = int(counts[r])
+        for c in np.flatnonzero(feasible[:, 0]):
+            cols = int(counts[c])
+            aligned = centered[r, :, 1] & centered[c, :, 0]
+            cell_ids = indices[r, aligned, 1] * cols + indices[c, aligned, 0]
             occupied = len(np.unique(cell_ids)) / (rows * cols)
             alignment = float(aligned.mean())
             # Missing or multiple components are penalized by count agreement.

@@ -69,6 +69,10 @@ def laplacian_variance(gray: np.ndarray) -> float:
     """Return a classical sharpness indicator; lower often means more blur."""
     if gray.ndim != 2:
         raise ValueError("Blur score expects a grayscale image")
+    if gray.dtype == np.uint8:
+        # A four-neighbor Laplacian of 8-bit pixels fits in signed 16 bits.
+        _, deviation = cv2.meanStdDev(cv2.Laplacian(gray, cv2.CV_16S))
+        return float(deviation[0, 0] ** 2)
     return float(cv2.Laplacian(gray, cv2.CV_64F).var())
 
 

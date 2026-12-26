@@ -159,13 +159,7 @@ class CanonicalOverlayRenderer:
             raise TypeError("config must be an OverlayConfig")
         cells = result.occluded_cells if protect else None
         rows, cols, size = geometry
-        blocked = None
-        if cells is not None:
-            if (not isinstance(cells, np.ndarray) or cells.dtype != np.bool_
-                    or cells.shape != (rows, cols)):
-                raise ValueError("expected a boolean occlusion grid matching the board")
-            if cells.any():
-                blocked = cells.repeat(size, axis=0).repeat(size, axis=1)
+        blocked = result.display_mask() if protect else None
         key = (result.puzzle_generation, result.result_revision, geometry,
                result.orientation_angle, result.canonical_paths, config)
         if cells is None and key == self._key:

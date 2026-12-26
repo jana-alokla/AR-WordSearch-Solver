@@ -327,7 +327,7 @@ class PlanarGridTracker:
 
         if motion_hint is None:
             motion_hint = self._motion_hint(gray_frame)
-        flow = self._round_trip_flow(self._previous_gray, gray_frame, self._points, motion_hint)
+        flow = self._track_motion(gray_frame, motion_hint)
         if flow is None:
             return self._failure(TrackingFailureReason.OPTICAL_FLOW_FAILED)
         current, fb_error, valid = flow
@@ -472,6 +472,62 @@ class PlanarGridTracker:
             **common_metrics,
         )
 
+    @staticmethod
+    def _match_motion_blur(previous: np.ndarray, current: np.ndarray,
+                           corners: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Match a large directional loss of contrast on the two LK inputs only."""
+        x, y, w, h = cv2.boundingRect(corners.astype(np.float32))
+        height, width = current.shape
+        left, right = max(0, x + w//5), min(width, x + 4*w//5)
+        top, bottom = max(0, y + h//5), min(height, y + 4*h//5)
+        if right - left < 16 or bottom - top < 16:
+            return previous, current
+
+        def edge_ratio(image):
+            interior = image[top:bottom, left:right]
+            sx, sy = (cv2.meanStdDev(cv2.Sobel(interior, cv2.CV_16S, dx, dy))[1][0, 0]
+                      for dx, dy in ((1, 0), (0, 1)))
+            return (sx + 1) / (sy + 1)
+
+        a, b = edge_ratio(previous), edge_ratio(current)
+        if max(a / b, b / a) > 2.7:
+            # Horizontal motion suppresses x gradients, and vice versa.
+            kernel = (15, 1) if min(a, b) < .45 else (1, 15)
+            if abs(np.log(a)) < abs(np.log(b)):
+                previous = cv2.blur(previous, kernel)
+            else:
+                current = cv2.blur(current, kernel)
+        return previous, current
+
+    def _track_motion(self, gray_frame: np.ndarray, hint: np.ndarray | None
+                      ) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+        """For fast motion measure residual flow after compensating the predicted pose."""
+        if hint is not None:
+            corners = cv2.perspectiveTransform(self._board_corners.reshape(-1, 1, 2), hint)
+            distance = np.linalg.norm(corners.reshape(-1, 2) - self._board_corners, axis=1)
+            if distance.max() > min(self.config.lk_window_size):
+                # Align the print before LK so rotation within a patch does not
+                # look like translation. Half resolution reduces motion streaks.
+                h, w = gray_frame.shape
+                size = (w // 2, h // 2)
+                down = np.array([[.5, 0, -.25], [0, .5, -.25], [0, 0, 1.]])
+                previous = cv2.warpPerspective(self._previous_gray, down @ hint, size,
+                                               borderValue=128)
+                current = cv2.resize(gray_frame[:2*size[1], :2*size[0]], size,
+                                     interpolation=cv2.INTER_AREA)
+                previous, current = self._match_motion_blur(previous, current, corners * .5)
+                projected = cv2.perspectiveTransform(self._points, down @ hint)
+                flow = self._round_trip_flow(cv2.GaussianBlur(previous, (7, 7), .8),
+                                             cv2.GaussianBlur(current, (7, 7), .8),
+                                             projected, np.eye(3))
+                if flow is None:
+                    return None
+                mapped, error, valid = flow
+                error *= 2
+                valid &= error <= self.config.forward_backward_max_error_px
+                return mapped * 2 + .5, error, valid
+        return self._round_trip_flow(self._previous_gray, gray_frame, self._points, hint)
+
     def _motion_hint(self, gray_frame: np.ndarray) -> np.ndarray | None:
         """Seed flow from consecutive frames when the grid outline is unreliable."""
         height, width = gray_frame.shape
@@ -501,7 +557,17 @@ class PlanarGridTracker:
                 if best >= .60:
                     break
         if best_motion is None:
-            return None
+            # A rapid pan can smear just one exposure. Retry translation
+            # with directional averaging before falling back to unseeded LK.
+            best = .42
+            for kernel in ((9, 1), (1, 9)):
+                for source, target, sign in ((previous, current, 1), (current, previous, -1)):
+                    shift, response = cv2.phaseCorrelate(cv2.blur(source, kernel),
+                                                         target.copy(), window)
+                    if response > best and np.isfinite(shift).all():
+                        best, best_motion = response, (0, sign * np.asarray(shift))
+            if best_motion is None:
+                return None
         angle, shift = best_motion
         # A subpixel translation in the reduced image can come from the
         # occluder alone. Keep the full LK pyramid for these small shifts.

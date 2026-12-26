@@ -56,12 +56,19 @@ panel, including requested words that are absent from the grid. An explicit
 `--words words.txt` overrides the printed list for boards with no visible list.
 
 Highlights appear automatically as soon as the solution is trusted. The
-app checks the grid every frame and reads letters on each eligible frame.
-Five eligible readings stabilize each letter. The [visibility detector](docs/T5_4_NOTES.md)
-uses only the current rectified board. Covered cells contribute unknown
-letters and receive no highlights. The HUD shows the number of covered cells
+app checks the grid every frame. It reads letters on eligible frames until
+the initial five-reading vote. In TRACK, full detection and repeated OCR
+are scheduled every four frames, with outline detection and validated optical
+flow between full checks. The [visibility detector](docs/T5_4_NOTES.md)
+uses only the current rectified board. Affected cells contribute unknown
+letters during voting. The overlay clips the detected foreground inside each
+cell, leaving visible parts highlighted. The HUD shows the number of affected cells
 and the current mask status. In printed mode the app scans again after a
-reset, puzzle replacement, or loss of tracking.
+reset, puzzle replacement, or loss of tracking. It rejects scans with signs
+of fragmented lettering. For lists of at least four words, it also rechecks
+the print if at most two thirds of the words are found. Two matching reads
+with a clear increase in exact grid matches can replace the full list and
+restart tracking. Words supplied through `--words` stay unchanged.
 
 | Key | Action |
 |---|---|
@@ -84,9 +91,11 @@ display protection toggle off. The solver still excludes covered cells from voti
 python -m ar_wordsearch --source 0 --metrics experiments/t5_camera.json
 ```
 
-Press B after the board is trusted, then capture a representative motion
-sequence and exit with Q or Esc. The JSON reports actual resolution, median
-active-loop FPS, and median FPS over protected frames. FPS includes frame
+Show the board, move it and pass a pen over a highlighted word, then exit
+with Q or Esc. The JSON reports resolution, median FPS and elapsed-time
+throughput (`throughput_fps`, `protected_throughput_fps`). Use
+`mean_stage_ms` and `median_stage_ms` to identify costly stages. Skipped
+stages contribute zero, so a periodic stage may have a zero median. FPS includes frame
 reading, solving, drawing, and the display calls. Pause time and manual key
 actions are excluded. Compare the protected measurement on live 1280 × 720
 input with the 15 FPS requirement.

@@ -78,18 +78,37 @@ def _composite(output: np.ndarray, warped: np.ndarray) -> None:
     cv2.add(region, color, dst=region)
 
 
+def _projection_region(shape, matrix, width, height):
+    """Bound the destination work, including a one-source-pixel interpolation halo."""
+    h, w = shape[:2]
+    corners = np.float64([[-1, -1], [w, -1], [w, h], [-1, h]])
+    projected = corners @ matrix[:, :2].T + matrix[:, 2]
+    z = projected[:, 2:]
+    if not ((z > 1e-10).all() or (z < -1e-10).all()):
+        return 0, 0, width, height, matrix
+    xy = np.clip(projected[:, :2] / z, 0, [width, height])
+    x, y = np.floor(xy.min(axis=0)).astype(int)
+    right, bottom = np.ceil(xy.max(axis=0)).astype(int)
+    local = matrix.copy()
+    local[0] -= x * local[2]
+    local[1] -= y * local[2]
+    return x, y, right, bottom, local
+
+
 def project_occluded_cells(raw: LiveFrameResult) -> np.ndarray | None:
-    """Map covered cells with the measured pose, independent of display smoothing."""
-    cells = raw.occluded_cells
-    if (not raw.results_trusted or not raw.tracking_valid or cells is None
-            or not cells.any() or raw.board_to_frame_homography is None):
+    """Project the current foreground with the measured pose, independent of smoothing."""
+    if not raw.results_trusted or not raw.tracking_valid or raw.board_to_frame_homography is None:
         return None
-    size = raw.canonical_cell_size_px
-    board = cv2.resize(cells.astype(np.uint8), (raw.canonical_cols * size, raw.canonical_rows * size),
-                       interpolation=cv2.INTER_NEAREST)
-    projected = cv2.warpPerspective(board, raw.board_to_frame_homography,
-                                    (raw.image_width, raw.image_height), flags=cv2.INTER_NEAREST)
-    return projected.astype(bool)
+    board = raw.display_mask()
+    if board is None:
+        return None
+    x, y, end_x, end_y, local = _projection_region(
+        board.shape, raw.board_to_frame_homography, raw.image_width, raw.image_height)
+    projected = np.zeros((raw.image_height, raw.image_width), np.uint8)
+    if end_x > x and end_y > y:
+        cv2.warpPerspective(board.view(np.uint8), local, (end_x-x, end_y-y),
+                            dst=projected[y:end_y, x:end_x], flags=cv2.INTER_NEAREST)
+    return projected.view(bool)
 
 
 def project_and_composite(frame: np.ndarray, overlay: np.ndarray | None,
@@ -117,17 +136,21 @@ def project_and_composite(frame: np.ndarray, overlay: np.ndarray | None,
         overlay = cv2.copyMakeBorder(overlay, 1, 0, 1, 0, cv2.BORDER_CONSTANT)
         matrix[:, 2] -= matrix[:, 0] + matrix[:, 1]
     height, width = frame.shape[:2]
+    if blocked_pixels is not None and (
+            blocked_pixels.shape != frame.shape[:2] or blocked_pixels.dtype != np.bool_):
+        raise ValueError("expected a frame-sized boolean pixel mask")
+    x, y, end_x, end_y, matrix = _projection_region(overlay.shape, matrix, width, height)
+    if end_x <= x or end_y <= y:
+        return cv2.flip(frame, 1) if mirror else frame.copy()
     warped = cv2.warpPerspective(
-        overlay, matrix, (width, height), flags=cv2.INTER_LINEAR,
+        overlay, matrix, (end_x-x, end_y-y), flags=cv2.INTER_LINEAR,
         borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0, 0),
     )
     if blocked_pixels is not None:
         # Keep smoothing and bilinear interpolation from spilling onto a covered cell.
-        if blocked_pixels.shape != frame.shape[:2] or blocked_pixels.dtype != np.bool_:
-            raise ValueError("expected a frame-sized boolean pixel mask")
-        warped[blocked_pixels] = 0
+        warped[blocked_pixels[y:end_y, x:end_x]] = 0
     output = frame.copy()
-    _composite(output, warped)
+    _composite(output[y:end_y, x:end_x], warped)
     if mirror:
         cv2.flip(output, 1, dst=output)
     return output

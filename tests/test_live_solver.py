@@ -418,14 +418,17 @@ class TestLiveSolver(unittest.TestCase):
         self.assertEqual(solver.metrics_snapshot()["consensus_exact_searches"], exact_calls)
         self.assertEqual(solver.puzzle_generation, generation)
 
-    def test_fast_pan_rotation_and_motion_blur_keep_paths_on_current_cells(self):
-        solver = new_solver(detection_interval_frames=1, track_recognition_interval_frames=1,
-                            replacement_check_interval_frames=1, sharpness_threshold=100)
+    def sideways_sheet(self, solver):
         corners = solver._run_detection(self.frame).corners_xy
         target = np.float32([[387, 623], [350, 99], [870, 69], [903, 576]])
         frame = cv2.warpPerspective(self.frame, cv2.getPerspectiveTransform(corners, target),
                                     (1280, 720), borderValue=(58, 75, 60))
-        frame = np.uint8(frame * .65 + 14)
+        return np.uint8(frame * .65 + 14)
+
+    def test_fast_pan_rotation_and_motion_blur_keep_paths_on_current_cells(self):
+        solver = new_solver(detection_interval_frames=1, track_recognition_interval_frames=1,
+                            replacement_check_interval_frames=1, sharpness_threshold=100)
+        frame = self.sideways_sheet(solver)
         first = self.advance_to_track(solver, frame)[-1]
         self.assertEqual(len(first.canonical_paths), 8)
         # A periodic letter grid can fool LK by a whole cell. Check the
@@ -448,6 +451,24 @@ class TestLiveSolver(unittest.TestCase):
             expected = cv2.transform(first.board_corners_xy[None], motion)[0]
             error = np.linalg.norm(result.board_corners_xy - expected, axis=1)
             self.assertLess(float(error.max()), 5.)
+
+    def test_fast_reversal_recovers_from_a_smeared_frame_without_losing_the_solution(self):
+        solver = new_solver(detection_interval_frames=1, track_detection_interval_frames=4,
+                            track_recognition_interval_frames=4, replacement_check_interval_frames=4,
+                            sharpness_threshold=100)
+        frame = self.sideways_sheet(solver)
+        first = self.advance_to_track(solver, frame)[-1]
+        for dx, angle, blur in ((90, 0, 1), (-80, 0, 39), (0, 0, 1),
+                                (95, 15, 19), (-50, -10, 17), (0, 0, 1)):
+            motion = cv2.getRotationMatrix2D((625, 350), angle, 1.)
+            motion[0, 2] += dx
+            moved = cv2.warpAffine(frame, motion, (1280, 720), borderValue=(58, 75, 60))
+            result = solver.process_frame(cv2.blur(moved, (blur, 1)))
+            self.assertTrue(result.results_trusted, result.message)
+            self.assertEqual(result.canonical_paths, first.canonical_paths)
+            self.assertEqual(result.occlusion_status, "clear")
+            expected = cv2.transform(first.board_corners_xy[None], motion)[0]
+            self.assertLess(float(np.linalg.norm(result.board_corners_xy - expected, axis=1).max()), 5.)
 
     def test_quality_rejection_keeps_cached_results_and_revision(self):
         solver = new_solver(
@@ -945,11 +966,15 @@ class TestLiveSolver(unittest.TestCase):
             result = solver.process_frame(covered)
             self.assertTrue(result.results_trusted)
             self.assertTrue(result.occluded_cells[2, 3:5].all())
+            size = result.canonical_cell_size_px
+            self.assertTrue(result.occluded_pixels[round(2.5*size), round(3.5*size)])
+            self.assertFalse(result.occluded_pixels[round(2.03*size), round(3.5*size)])
             self.assertEqual(result.canonical_paths, clear.canonical_paths)
         self.assertEqual(result.raw_letter_matrix[2][3:5], "??")
         self.assertEqual(result.committed_matrix, clear.committed_matrix)
         result = solver.process_frame(image)
         self.assertEqual(result.occlusion_status, "clear")
+        self.assertIsNone(result.occluded_pixels)
         self.assertEqual(result.canonical_paths, clear.canonical_paths)
 
     def test_twenty_five_percent_board_occlusion_does_not_confirm_replacement(self):

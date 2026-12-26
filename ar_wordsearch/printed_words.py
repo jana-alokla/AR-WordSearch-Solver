@@ -181,9 +181,19 @@ class PrintedWordListReader:
         words = tuple(dict.fromkeys(word for _, word, _ in accepted))
         if len(words) < (1 if heading is not None else 3) or len(words) > 24:
             return (), 0.0, 0
+        # Blur can split a printed word into several plausible short words.
+        # Repeated frames can reproduce the same fragments, so check the
+        # glyphs before the application votes on a list.
+        heights = np.array([box.height for row_id, group in groups
+                            if heading is None or row_id > heading for box in group])
+        broken = np.count_nonzero(heights < .75 * np.median(heights))
+        confidence = float(np.mean([score for _, _, score in accepted]))
+        if broken > .06 * len(heights) or (broken and confidence < .91):
+            return (), 0.0, 0
+        if confidence < .90 and sum(len(word) == 2 for word in words) * 4 >= len(words):
+            return (), 0.0, 0
         last_row = rows[accepted[-1][0]]
         bottom = max(box.bottom for box in last_row) + round(.55 * np.median([box.height for box in last_row]))
-        confidence = float(np.mean([score for _, _, score in accepted]))
         score = (2.0 if heading is not None else 0.0) + confidence + .02 * min(len(words), 10)
         return words, score, bottom
 

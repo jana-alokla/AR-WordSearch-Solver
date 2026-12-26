@@ -78,15 +78,15 @@ def estimate_axis(profile: np.ndarray, min_count: int = 8, max_count: int = 16) 
 def cell_occupancy(ink: np.ndarray, rows: int, cols: int) -> float:
     """Verify central ink exists in most hypothesized cells (not recognition)."""
     h, w = ink.shape
-    occupied = 0
-    for r in range(rows):
-        y0, y1 = round((r+.15)*h/rows), round((r+.85)*h/rows)
-        for c in range(cols):
-            x0, x1 = round((c+.15)*w/cols), round((c+.85)*w/cols)
-            patch = ink[y0:y1, x0:x1]
-            if patch.size and .025 <= patch.mean() <= .85:
-                occupied += 1
-    return occupied / (rows*cols)
+    y = np.arange(rows)[:, None]
+    x = np.arange(cols)
+    y0, y1 = (np.rint((y + offset)*h/rows).astype(int) for offset in (.15, .85))
+    x0, x1 = (np.rint((x + offset)*w/cols).astype(int) for offset in (.15, .85))
+    sums = cv2.integral(ink)
+    count = sums[y1, x1] - sums[y0, x1] - sums[y1, x0] + sums[y0, x0]
+    area = (y1 - y0) * (x1 - x0)
+    density = count / np.maximum(area, 1)
+    return float(np.mean((density >= .025) & (density <= .85)))
 
 
 def infer_grid_size(warped: np.ndarray) -> tuple[AxisEstimate, AxisEstimate, np.ndarray, float] | None:

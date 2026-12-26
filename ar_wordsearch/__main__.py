@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import argparse
-from collections import deque
+from collections import defaultdict, deque
 from dataclasses import replace
 from datetime import datetime
 import json
@@ -18,15 +18,33 @@ from .hud import HudConfig, render_hud
 from .live_solver import LiveFrameResult, LiveSolver, LiveSolverConfig
 from .overlay import CanonicalOverlayRenderer
 from .perspective import transform_points
-from .pose_smoothing import DisplayPoseSmoother, _board_corners
+from .pose_smoothing import DisplayPoseSmoother, PoseSmoothingConfig, _board_corners
 from .printed_words import PrintedWordListReader
 from .projection import project_and_composite, project_occluded_cells
 from .sources import VideoSource
 from .temporal_voting import TemporalMatrixCommitConfig
-from .word_search import load_words
+from .word_search import load_words, search_words
 
 
 _WINDOW = "AR Word Search"
+
+
+def _needs_list_check(raw: LiveFrameResult) -> bool:
+    """Recheck a printed list when few words agree with the solved board."""
+    if not raw.results_trusted or not raw.recognized_matrix or raw.replacement_suspected:
+        return False
+    results = raw.search_results
+    return len(results) >= 4 and 3 * sum(result.found for result in results) <= 2 * len(results)
+
+
+def _better_list(raw: LiveFrameResult, candidate: tuple[str, ...]) -> bool:
+    # Short accidental matches are common. Require several longer exact
+    # matches before replacing the entire list, including any absent words.
+    previous = sum(result.status == "exact" and len(result.word) >= 3
+                   for result in raw.search_results)
+    matches = sum(result.found and len(result.word) >= 3
+                  for result in search_words(raw.recognized_matrix, candidate))
+    return matches >= max(3, previous + 2) and 2 * matches > len(candidate)
 
 
 def _projected_corners(pose: LiveFrameResult) -> np.ndarray | None:
@@ -79,7 +97,10 @@ def _compose(
     display = render_hud(view, raw, words, fps=fps, config=config)
     if display_width and display.shape[1] > display_width:
         height = max(1, round(display.shape[0] * display_width / display.shape[1]))
-        display = cv2.resize(display, (display_width, height), interpolation=cv2.INTER_AREA)
+        # A modest window fit only needs bilinear sampling. Average pixels
+        # for larger reductions to keep small text legible.
+        interpolation = cv2.INTER_LINEAR if display_width * 2 > display.shape[1] else cv2.INTER_AREA
+        display = cv2.resize(display, (display_width, height), interpolation=interpolation)
     return display
 
 
@@ -138,11 +159,22 @@ def _window_open() -> bool:
 
 
 def run(args: argparse.Namespace) -> dict:
+    # Avoid dispatching hundreds of tiny glyph operations across every CPU.
+    threads = cv2.getNumThreads()
+    try:
+        cv2.setNumThreads(min(threads, 6))
+        return _run_stream(args)
+    finally:
+        cv2.setNumThreads(threads)
+
+
+def _run_stream(args: argparse.Namespace) -> dict:
     words = load_words(args.words) if args.words is not None else None
     solver = LiveSolver(words, config=LiveSolverConfig(
         sharpness_threshold=args.sharpness_threshold,
-        detection_interval_frames=1, track_recognition_interval_frames=1,
-        replacement_check_interval_frames=1, replacement_verification_interval_frames=1,
+        detection_interval_frames=1, track_detection_interval_frames=4,
+        track_recognition_interval_frames=4, replacement_check_interval_frames=4,
+        replacement_verification_interval_frames=1,
         matrix_commit_config=TemporalMatrixCommitConfig(unanimous_min_letter_margin=.02),
     ))
     list_reader = PrintedWordListReader(solver.reader) if words is None else None
@@ -151,12 +183,13 @@ def run(args: argparse.Namespace) -> dict:
     next_scan = 0
     word_generation = None
     renderer = CanonicalOverlayRenderer()
-    smoother = DisplayPoseSmoother()
+    smoother = DisplayPoseSmoother(PoseSmoothingConfig(max_displacement_px=1.5))
     truth = _load_corner_truth(args.corner_truth)
     corner_errors: list[float] = []
     rates: list[float] = []
     protected_rates: list[float] = []
-    recent: deque[float] = deque(maxlen=120)
+    stage_samples = defaultdict(list)
+    recent_durations: deque[float] = deque(maxlen=120)
     trusted_frames = 0
     sizes: set[tuple[int, int]] = set()
     raw: LiveFrameResult | None = None
@@ -179,7 +212,9 @@ def run(args: argparse.Namespace) -> dict:
                         if source.mode == "camera":
                             raise RuntimeError("Could not read a camera frame")
                         break
+                    captured = perf_counter()
                     raw = solver.process_frame(frame)
+                    solved = perf_counter()
                     if list_reader is not None:
                         if words and (not raw.tracking_valid or word_generation != raw.puzzle_generation
                                       or raw.replacement_confirmed):
@@ -189,15 +224,28 @@ def run(args: argparse.Namespace) -> dict:
                             next_scan = 0
                             hud = replace(hud, printed_words_hint="")
                             raw = replace(raw, results_trusted=False, search_results=(), canonical_paths=())
-                        elif (not words and raw.tracking_valid and raw.board_corners_xy is not None
-                              and raw.frame_id >= next_scan):
-                            next_scan = raw.frame_id + 4
+                        elif (raw.tracking_valid and raw.board_corners_xy is not None
+                              and raw.frame_id >= next_scan and (not words or _needs_list_check(raw))):
                             scanned = list_reader.read(frame, raw.board_corners_xy)
+                            if words and (not scanned or scanned == words or not _better_list(raw, scanned)):
+                                scanned = ()
+                            # Confirm promising reads promptly. Limit repeat
+                            # checks on puzzles with many genuinely absent words.
+                            next_scan = raw.frame_id + (1 if scanned else (20 if words else 4))
                             scans.append(scanned)
                             if scanned and scans.count(scanned) >= 2:
+                                correcting = bool(words)
                                 words = scanned
-                                word_generation = raw.puzzle_generation
                                 solver.set_words(words)
+                                scans.clear()
+                                word_generation = raw.puzzle_generation
+                                if correcting:
+                                    # Changing an active list resets the solver.
+                                    word_generation = solver.puzzle_generation
+                                    raw = replace(raw, results_trusted=False, search_results=(),
+                                                  canonical_paths=(), recognized_matrix=None)
+                                    smoother.reset()
+                                    renderer.reset()
                                 print(f"Printed words: {', '.join(words)}", flush=True)
                             elif scanned:
                                 hud = replace(hud, printed_words_hint="Hold still to confirm the list")
@@ -219,21 +267,38 @@ def run(args: argparse.Namespace) -> dict:
                             corner_errors.extend(np.linalg.norm(projected - truth[raw.frame_id], axis=1))
 
                 if fresh or redraw:
+                    render_start = perf_counter()
                     overlay = renderer.render(raw, protect=hud.protection)
                     display = _compose(
                         frame, raw, pose, overlay, words, hud,
-                        fps=median(recent) if recent else None, mirror=args.mirror,
+                        fps=(len(recent_durations) / sum(recent_durations) if recent_durations else None),
+                        mirror=args.mirror,
                         debug=debug, show_mask=show_mask, display_width=args.display_width,
                     )
+                    rendered = perf_counter()
                     if not args.no_gui:
                         cv2.imshow(_WINDOW, display)
 
-                key = -1 if args.no_gui else cv2.waitKey(30 if hud.paused else 1) & 0xFF
+                key = -1
+                if not args.no_gui:
+                    key = (cv2.waitKey(30) if hud.paused else cv2.pollKey()) & 0xFF
                 if fresh:
-                    duration = max(perf_counter() - started, 1e-9)
+                    finished = perf_counter()
+                    duration = max(finished - started, 1e-9)
+                    if args.metrics:
+                        for name, value in raw.stage_timings_ms.items():
+                            stage_samples[name].append(value)
+                        for name, seconds in (
+                            ("capture_ms", captured - started),
+                            ("list_pose_ms", render_start - solved),
+                            ("render_compose_ms", rendered - render_start),
+                            ("display_ms", finished - rendered),
+                            ("loop_ms", duration),
+                        ):
+                            stage_samples[name].append(1000 * seconds)
                     rate = 1 / duration
                     rates.append(rate)
-                    recent.append(rate)
+                    recent_durations.append(duration)
                     if hud.protection and raw.results_trusted and raw.occluded_cells is not None:
                         protected_rates.append(rate)
                     if args.max_frames and len(rates) >= args.max_frames:
@@ -272,7 +337,7 @@ def run(args: argparse.Namespace) -> dict:
                     next_scan, word_generation = 0, None
                     renderer.reset()
                     smoother.reset()
-                    recent.clear()
+                    recent_durations.clear()
                     hud = replace(hud, paused=False, printed_words_hint="")
                 else:
                     redraw = False
@@ -289,8 +354,13 @@ def run(args: argparse.Namespace) -> dict:
         "frames": len(rates),
         "trusted_frames": trusted_frames,
         "median_fps": median(rates) if rates else None,
+        "throughput_fps": len(rates) / sum(1 / rate for rate in rates) if rates else None,
         "protected_frames": len(protected_rates),
         "median_protected_fps": median(protected_rates) if protected_rates else None,
+        "protected_throughput_fps": (len(protected_rates) / sum(1 / rate for rate in protected_rates)
+                                     if protected_rates else None),
+        "median_stage_ms": {name: median(values) for name, values in stage_samples.items()},
+        "mean_stage_ms": {name: sum(values) / len(values) for name, values in stage_samples.items()},
         "corner_truth_frames": len(truth),
         "corner_measured_frames": len(corner_errors) // 4,
         "median_corner_reprojection_error_px": median(corner_errors) if corner_errors else None,
@@ -334,7 +404,8 @@ def main(argv: list[str] | None = None) -> int:
     fps = summary["median_fps"]
     if fps is not None:
         label = "headless processing" if args.no_gui else "application loop"
-        print(f"{summary['frames']} frames | {fps:.2f} median FPS ({label})")
+        print(f"{summary['frames']} frames | {summary['throughput_fps']:.2f} FPS "
+              f"| {fps:.2f} median FPS ({label})")
     if summary["corner_measured_frames"]:
         print(f"Corner reprojection error: {summary['median_corner_reprojection_error_px']:.2f} px "
               f"median over {summary['corner_measured_frames']} measured frames")
@@ -342,6 +413,4 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    # Small per-cell operations cost more to dispatch across large thread pools.
-    cv2.setNumThreads(min(4, cv2.getNumThreads()))
     raise SystemExit(main())

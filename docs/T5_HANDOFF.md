@@ -4,8 +4,10 @@
 
 T4 provides a headless, per-frame coordinator. `LiveSolver` combines grid detection and rectification (T2), letter recognition, orientation resolution and exact/tolerant word search (T3), and T4 tracking, quality gating, temporal voting, committed-matrix caching, and puzzle-replacement verification. It does not own camera capture or a GUI.
 
-The integrated app requests detection every frame and recognition on every
-eligible frame. The standalone diagnostic below retains its original cadence.
+The integrated app checks the grid every frame. In TRACK it runs full
+detection and schedules OCR every four frames. Between full validations
+it checks the current outline and optical flow. Visibility updates every
+frame. The standalone diagnostic below retains its original cadence.
 `LiveFrameResult.occluded_cells` is a read-only boolean grid in canonical
 orientation. It is refreshed independently of the solution revision.
 See [T5.4](T5_4_NOTES.md) for visibility, projection and voting.
@@ -186,6 +188,8 @@ The fields below are the dataclass API and types. New fields are appended with d
 | `canonical_board_width_px` | `int \| None` |
 | `canonical_board_height_px` | `int \| None` |
 | `result_revision` | `int` |
+| `occluded_cells` | `np.ndarray \| None` |
+| `occluded_pixels` | `np.ndarray \| None` |
 
 `puzzle_generation` identifies a puzzle lifecycle and changes on reset, confirmed replacement, and detected grid-size changes. `result_revision` identifies changes in the public overlay snapshot within that lifecycle.
 

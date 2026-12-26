@@ -17,7 +17,7 @@ from .grid_size import GridSizeResult, rectify_square_cells
 from .letter_features import FeatureLetterReader
 from .letter_reader import LetterReading
 from .lighting import LIGHTING_METHODS, normalize_recognition_image, tracking_texture
-from .occlusion import detect_occluded_cells
+from .occlusion import detect_occlusion
 from .orientation import detect_orientation, rotate_cell_map, rotation_matrix
 from .perspective import warp_grid
 from .preprocessing import apply_clahe
@@ -84,6 +84,7 @@ class LiveSolverConfig:
     lighting_strategy: str = "clahe"
     tracking_config: TrackingConfig | None = None
     replacement_config: PuzzleReplacementConfig | None = None
+    track_detection_interval_frames: int | None = None
 
     def __post_init__(self) -> None:
         integer_fields = (
@@ -98,6 +99,9 @@ class LiveSolverConfig:
             value = getattr(self, name)
             if type(value) is not int or value < 1:
                 raise ValueError(f"{name} must be a positive integer")
+        interval = self.track_detection_interval_frames
+        if interval is not None and (type(interval) is not int or interval < 1):
+            raise ValueError("track_detection_interval_frames must be a positive integer")
         if self.voting_window_size != 5:
             raise ValueError("T4.6.1 requires a five-observation voting window")
         if (isinstance(self.min_voting_agreement, bool)
@@ -179,6 +183,26 @@ class LiveFrameResult:
     canonical_board_height_px: int | None = None
     result_revision: int = 0
     occluded_cells: np.ndarray | None = None
+    occluded_pixels: np.ndarray | None = None
+
+    def display_mask(self) -> np.ndarray | None:
+        """Return the canonical foreground, supporting cell-only frame producers."""
+        cells = self.occluded_cells
+        if cells is None:
+            return None
+        if (not isinstance(cells, np.ndarray) or cells.dtype != np.bool_
+                or cells.shape != (self.canonical_rows, self.canonical_cols)):
+            raise ValueError("expected a boolean occlusion grid matching the board")
+        if not cells.any():
+            return None
+        pixels = self.occluded_pixels
+        size = self.canonical_cell_size_px
+        if pixels is None:
+            return cells.repeat(size, axis=0).repeat(size, axis=1)
+        if (not isinstance(pixels, np.ndarray) or pixels.dtype != np.bool_
+                or pixels.shape != (cells.shape[0]*size, cells.shape[1]*size)):
+            raise ValueError("expected a boolean mask matching the canonical board pixels")
+        return pixels
 
     @property
     def occlusion_status(self) -> str:
@@ -336,10 +360,12 @@ class LiveSolver:
         self._last_timestamp = now
         self.frame_count += 1
         self._occluded_cells = None
+        self._occluded_pixels = None
         height, width = frame.shape[:2]
         stages = {
             "tracking_ms": 0.0,
             "full_detection_ms": 0.0,
+            "outline_ms": 0.0,
             "reanchor_ms": 0.0,
             "warp_ms": 0.0,
             "occlusion_ms": 0.0,
@@ -357,9 +383,16 @@ class LiveSolver:
         state_at_start = self.state
         self._motion_metrics = {}
         tracking_active = self.state_machine.grid_trusted and self.tracker.tracking_valid
+        # A committed board has known dimensions. Between full validations
+        # use its current outline to seed flow without two extra board warps.
+        use_outline = (tracking_active and self.state is SolverState.TRACK
+                       and not self._replacement_suspected
+                       and self.config.track_detection_interval_frames is not None)
+        interval = (self.config.track_detection_interval_frames if use_outline
+                    else self.config.detection_interval_frames)
         detection_attempted = (
             self.state is SolverState.LOCK
-            or self.frame_count - self._last_detection_frame >= self.config.detection_interval_frames
+            or self.frame_count - self._last_detection_frame >= interval
         )
         detection = None
         if detection_attempted:
@@ -373,7 +406,11 @@ class LiveSolver:
             # Start LK near the detected letters. Without a motion estimate a
             # fast pan can produce a plausible match one or more cells away.
             hint = None
-            if (detection is not None and self._base_grid is not None
+            if use_outline and not detection_attempted:
+                hint = self._outline_hint(frame)
+                stages["outline_ms"] = (time.perf_counter() - stage_started) * 1000
+                stage_started = time.perf_counter()
+            elif (detection is not None and self._base_grid is not None
                     and (detection.grid.rows, detection.grid.cols)
                     == (self._base_grid.rows, self._base_grid.cols)):
                 hint = detection.grid.inverse_homography @ self.tracker.frame_to_board_homography
@@ -481,9 +518,9 @@ class LiveSolver:
             stages["warp_ms"] = (time.perf_counter() - started) * 1000
             started = time.perf_counter()
             if self.words and (self._orientation_angle is not None or raw_map is not None):
-                self._occluded_cells = detect_occluded_cells(grid.warped_grid, grid.rows, grid.cols)
-                if self._orientation_angle:
-                    self._occluded_cells = np.rot90(self._occluded_cells, -self._orientation_angle // 90)
+                self._occluded_cells, self._occluded_pixels = detect_occlusion(
+                    grid.warped_grid, grid.rows, grid.cols)
+                self._orient_occlusion()
                 stages["occlusion_ms"] = (time.perf_counter() - started) * 1000
                 started = time.perf_counter()
             quality = self._evaluate_quality(grid)
@@ -539,6 +576,20 @@ class LiveSolver:
             recognition_eligible=False,
             rejection_reasons=(*reasons, QualityRejectionReason.INSUFFICIENT_MOTION_HISTORY),
         )
+
+    def _outline_hint(self, frame: np.ndarray) -> np.ndarray | None:
+        """Find a low-resolution grid candidate. Only validated LK can publish its pose."""
+        previous = self.tracker.board_corners_xy
+        if previous is None:
+            return None
+        scale = min(1., 320 / frame.shape[1])
+        small = cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+        corners = detect_grid(cv2.cvtColor(small, cv2.COLOR_BGR2GRAY), frame.shape)
+        if corners is None:
+            return None
+        aligned = min((np.roll(corners, i, axis=0) for i in range(4)),
+                      key=lambda q: np.linalg.norm(q - previous))
+        return cv2.getPerspectiveTransform(np.float32(previous), np.float32(aligned))
 
     def _run_detection(self, frame: np.ndarray) -> _Detection | None:
         self._counters["full_detection_attempts"] += 1
@@ -762,8 +813,7 @@ class LiveSolver:
             board = result.selected.cell_map
             self._canonical_cell_identity = ("detected-corner-order-v1", board.rows, board.cols)
             self._last_recognition_frame = self.frame_count
-            if self._orientation_angle:
-                self._occluded_cells = np.rot90(self._occluded_cells, -self._orientation_angle // 90)
+            self._orient_occlusion()
             self._consume_readings(self._visible_readings(result.selected.readings), stages)
             return ""
         except (ValueError, cv2.error, np.linalg.LinAlgError) as exc:
@@ -803,6 +853,13 @@ class LiveSolver:
             if verifying and check:
                 self._last_replacement_verification_frame = self.frame_count
             return f"recognition failed: {type(exc).__name__}: {exc}", False
+
+    def _orient_occlusion(self) -> None:
+        if self._orientation_angle:
+            turns = -self._orientation_angle // 90
+            self._occluded_cells = np.rot90(self._occluded_cells, turns)
+            if self._occluded_pixels is not None:
+                self._occluded_pixels = np.rot90(self._occluded_pixels, turns)
 
     def _visible_readings(
         self, readings: tuple[tuple[LetterReading, ...], ...],
@@ -1100,6 +1157,7 @@ class LiveSolver:
             canonical_board_height_px=rows * size if size else None,
             result_revision=self._result_revision,
             occluded_cells=self._occluded_cells if rows is not None else None,
+            occluded_pixels=self._occluded_pixels if rows is not None else None,
             status=status,
             message=message,
             image_width=width,

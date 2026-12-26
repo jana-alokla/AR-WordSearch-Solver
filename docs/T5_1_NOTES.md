@@ -52,10 +52,11 @@ homography is applied.
 
 ## Current frame visibility
 
-With the [current cell mask](T5_4_NOTES.md), each protected render starts
-from a transparent layer. The renderer clips stroke coverage over blocked
-cells before blending any color. This also applies to diagonal crossings
-and uncertain dots. Pass `protect=False` for the diagnostic unmasked layer.
+With the [current visibility masks](T5_4_NOTES.md), each protected render starts
+from a transparent layer. The renderer clips lines, diagonal crossings and
+uncertain dots against the foreground pixels before blending any color.
+Cell-only inputs fall back to hiding the entire affected cell. Pass
+`protect=False` for the diagnostic unmasked layer.
 
 ## Validity and cache
 

@@ -39,6 +39,9 @@ class TestApplication(unittest.TestCase):
             self.assertGreater(summary["trusted_frames"], 0)
             self.assertEqual(summary["protected_frames"], summary["trusted_frames"])
             self.assertGreater(summary["median_fps"], 0)
+            self.assertGreater(summary["median_stage_ms"]["render_compose_ms"], 0)
+            self.assertGreater(summary["median_stage_ms"]["loop_ms"],
+                               summary["median_stage_ms"]["total_ms"])
             self.assertEqual(summary["last_word_results"]["CAMERA"], "exact")
             self.assertEqual(summary["last_word_results"]["ROBOT"], "not_found")
 
@@ -119,6 +122,48 @@ class TestApplication(unittest.TestCase):
         self.assertEqual(words, ("CAMERA", "PIXEL", "KERNEL", "FILTER", "CORNER",
                                  "VISION", "MATRIX", "EDGE", "ROBOT"))
 
+    def test_fragmented_sideways_list_waits_for_a_clear_frame(self):
+        image = cv2.imread(str(ROOT / "examples/example_1.png"))
+        solver = LiveSolver(None)
+        corners = solver._run_detection(image).corners_xy
+        target = np.float32([[397, 491], [416, 73], [837, 37], [870, 477]])
+        matrix = cv2.getPerspectiveTransform(corners.astype(np.float32), target)
+        page = cv2.warpPerspective(image, matrix, (1280, 720), borderValue=(58, 75, 60))
+        reader = PrintedWordListReader(solver.reader)
+        for sigma in (1.5, 1.7, 1.9):
+            blurred = cv2.GaussianBlur(page, (9, 9), sigma)
+            faded = cv2.convertScaleAbs(blurred, alpha=.25, beta=141.25)
+            _, jpg = cv2.imencode(".jpg", faded, [cv2.IMWRITE_JPEG_QUALITY, 75])
+            self.assertEqual(reader.read(cv2.imdecode(jpg, 1), target), ())
+        self.assertEqual(reader.read(page, target),
+                         ("CAMERA", "PIXEL", "KERNEL", "FILTER", "CORNER",
+                          "VISION", "MATRIX", "EDGE", "ROBOT"))
+
+    def test_bad_confirmed_list_recovers_from_two_better_reads(self):
+        wrong = ("CAYIEKK", "KC", "KN", "FILTER", "CCFM", "KWM",
+                 "VIKK", "CI", "KLAT", "EOGE", "GCTB")
+        original_read = PrintedWordListReader.read
+        attempts = []
+
+        def scan(reader, frame, corners):
+            words = wrong if len(attempts) < 2 else original_read(reader, frame, corners)
+            attempts.append(words)
+            return words
+
+        with TemporaryDirectory() as directory, patch.object(PrintedWordListReader, "read", scan):
+            metrics = Path(directory) / "summary.json"
+            args = ["--source", str(ROOT / "examples/example_1.png"),
+                    "--no-gui", "--sharpness-threshold", "0", "--max-frames", "36",
+                    "--metrics", str(metrics)]
+            self.assertEqual(app.main(args), 0)
+            summary = json.loads(metrics.read_text(encoding="utf-8"))
+        expected = ("CAMERA", "PIXEL", "KERNEL", "FILTER", "CORNER",
+                    "VISION", "MATRIX", "EDGE", "ROBOT")
+        self.assertEqual(attempts, [wrong, wrong, expected, expected])
+        self.assertEqual(summary["requested_words"], list(expected))
+        self.assertEqual(summary["last_word_results"]["CAMERA"], "exact")
+        self.assertEqual(summary["last_word_results"]["ROBOT"], "not_found")
+
     def test_scanning_retries_without_waiting_for_grid_quality(self):
         raw = observation(0)
         frame, _, _ = scene(raw)
@@ -158,8 +203,8 @@ class TestApplication(unittest.TestCase):
         frames = Mock()
         frames.mode = "camera"
         frames.read.side_effect = [(True, frame), (True, foreground), (True, frame)]
-        keys = [255, ord(" "), ord("M"), ord("O"), ord("D"), ord("P"),
-                ord("S"), ord("R"), ord("Q")]
+        keys = iter([255, ord(" "), ord("M"), ord("O"), ord("D"), ord("P"),
+                     ord("S"), ord("R"), ord("Q")])
 
         with TemporaryDirectory() as directory:
             root = Path(directory)
@@ -177,6 +222,7 @@ class TestApplication(unittest.TestCase):
                 patch.object(app, "_draw_debug", wraps=app._draw_debug) as debug,
                 patch.object(cv2, "namedWindow"),
                 patch.object(cv2, "imshow") as show,
+                patch.object(cv2, "pollKey", side_effect=keys),
                 patch.object(cv2, "waitKey", side_effect=keys),
                 patch.object(cv2, "getWindowProperty", return_value=1),
                 patch.object(cv2, "destroyAllWindows") as close,
